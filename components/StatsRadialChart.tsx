@@ -16,7 +16,7 @@ import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { useAppTheme } from '../contexts/ThemeContext';
 import { Habit } from '../types/habit';
 import { AudioService } from '../utils/audioService';
-import { getDateString, getHabitDayCalendarStatus, isHabitScheduledForDay, isTodo } from '../utils/habitHelpers';
+import { getDateString, isHabitCompleted, isHabitScheduledForDay, isTodo } from '../utils/habitHelpers';
 
 interface RingPalette {
   filled: string;
@@ -210,7 +210,7 @@ function ringDayScheduled(ring: ChartRing, date: Date): boolean {
 function ringDayComplete(ring: ChartRing, date: Date, dateStr: string): boolean {
   const scheduled = ring.habits.filter((habit) => isHabitScheduledForDay(habit, date.getDay()));
   if (scheduled.length === 0) return false;
-  return scheduled.some((habit) => getHabitDayCalendarStatus(habit, dateStr).status === 'complete');
+  return scheduled.some((habit) => isHabitCompleted(habit, dateStr));
 }
 
 function ringLayout(count: number) {
@@ -452,11 +452,19 @@ function EmptyMonthChart() {
   );
 }
 
-function MonthChart({ habits }: { habits: Habit[] }) {
+function MonthChart({
+  habits,
+  onToggle,
+}: {
+  habits: Habit[];
+  onToggle?: (habitId: string, date: string) => void;
+}) {
   const { theme } = useAppTheme();
   const { width: windowW } = useWindowDimensions();
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [hoveredBead, setHoveredBead] = useState<string | null>(null);
+  const webInteractive = Platform.OS === 'web' && !!onToggle;
   const now = useMemo(() => new Date(), []);
   const [year, setYear] = useState(now.getFullYear());
   const [monthIndex, setMonthIndex] = useState(now.getMonth());
@@ -610,6 +618,22 @@ function MonthChart({ habits }: { habits: Habit[] }) {
     });
   };
 
+  const toggleRingDay = (ring: ChartRing, date: Date, dateStr: string) => {
+    if (!onToggle) return;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const dayStart = new Date(date);
+    dayStart.setHours(0, 0, 0, 0);
+    if (dayStart > today) return;
+    const scheduled = ring.habits.filter((habit) => isHabitScheduledForDay(habit, date.getDay()));
+    if (scheduled.length === 0) return;
+    const allDone = scheduled.every((habit) => isHabitCompleted(habit, dateStr));
+    scheduled.forEach((habit) => {
+      const done = isHabitCompleted(habit, dateStr);
+      if (allDone ? done : !done) onToggle(habit.id, dateStr);
+    });
+  };
+
   return (
     <GestureHandlerRootView
       style={styles.sheet}
@@ -632,7 +656,7 @@ function MonthChart({ habits }: { habits: Habit[] }) {
           }}
         >
         <Animated.View
-          pointerEvents="none"
+          pointerEvents={webInteractive ? 'box-none' : 'none'}
           style={[
             styles.canvas,
             {
@@ -646,7 +670,7 @@ function MonthChart({ habits }: { habits: Habit[] }) {
           ]}
         >
           <Svg
-            pointerEvents="none"
+            pointerEvents={webInteractive ? 'auto' : 'none'}
             width={canvasWidth}
             height={canvasHeight}
             viewBox={`0 0 ${layout.viewW} ${layout.viewH}`}
@@ -689,22 +713,58 @@ function MonthChart({ habits }: { habits: Habit[] }) {
                     const dateStr = getDateString(date);
                     const isScheduled = isValid && ringDayScheduled(ring, date);
                     const isChecked = isScheduled && ringDayComplete(ring, date, dateStr);
+                    const beadKey = `${ring.id}-${day}`;
+                    const dayStart = new Date(year, monthIndex, day);
+                    dayStart.setHours(0, 0, 0, 0);
+                    const todayStart = new Date(now);
+                    todayStart.setHours(0, 0, 0, 0);
+                    const canToggle = webInteractive && isScheduled && dayStart <= todayStart;
+                    const lifted = canToggle && hoveredBead === beadKey;
+                    const midDeg = START_DEG + (dayIndex + 0.5) * STEP_DEG;
+                    const lift = lifted ? Math.max(8, layout.thickness * 0.28) : 0;
+                    const liftX = Math.sin(degToRad(midDeg)) * lift;
+                    const liftY = -Math.cos(degToRad(midDeg)) * lift;
+                    const beadTransform = lifted ? `translate(${liftX.toFixed(2)}, ${liftY.toFixed(2)})` : undefined;
                     return (
-                      <G key={`${ring.id}-${day}`}>
-                        <Path
-                          d={path}
-                          fill={isChecked ? palette.filled : palette.unfilled}
-                          stroke={isChecked ? 'rgba(27, 58, 47, 0.1)' : palette.unfilledStroke}
-                          strokeWidth={Math.max(0.6, layout.thickness * 0.035)}
-                          opacity={isScheduled ? 1 : 0.25}
-                        />
-                        {isChecked && (
-                          <Circle
-                            cx={center.x}
-                            cy={center.y}
-                            r={Math.max(1.6, layout.thickness * 0.1)}
-                            fill={palette.accentText}
-                            opacity={0.45}
+                      <G key={beadKey}>
+                        <G
+                          transform={beadTransform}
+                          pointerEvents={canToggle ? 'none' : undefined}
+                          {...(canToggle
+                            ? ({
+                                style: { transition: 'transform 140ms ease' },
+                              } as object)
+                            : null)}
+                        >
+                          <Path
+                            d={path}
+                            fill={isChecked ? palette.filled : palette.unfilled}
+                            stroke={lifted ? palette.filled : isChecked ? 'rgba(27, 58, 47, 0.1)' : palette.unfilledStroke}
+                            strokeWidth={Math.max(0.6, layout.thickness * (lifted ? 0.06 : 0.035))}
+                            opacity={isScheduled ? 1 : 0.25}
+                          />
+                          {isChecked && (
+                            <Circle
+                              cx={center.x}
+                              cy={center.y}
+                              r={Math.max(1.6, layout.thickness * 0.1)}
+                              fill={palette.accentText}
+                              opacity={0.45}
+                            />
+                          )}
+                        </G>
+                        {canToggle && (
+                          <Path
+                            d={path}
+                            fill="transparent"
+                            stroke="transparent"
+                            strokeWidth={Math.max(4, layout.thickness * 0.12)}
+                            onPress={() => toggleRingDay(ring, date, dateStr)}
+                            onMouseEnter={() => setHoveredBead(beadKey)}
+                            onMouseLeave={() => setHoveredBead((current) => (current === beadKey ? null : current))}
+                            {...({
+                              style: { cursor: 'pointer' },
+                            } as object)}
                           />
                         )}
                       </G>
@@ -866,10 +926,16 @@ function MonthChart({ habits }: { habits: Habit[] }) {
   );
 }
 
-export function StatsRadialChart({ habits }: { habits: Habit[] }) {
+export function StatsRadialChart({
+  habits,
+  onToggle,
+}: {
+  habits: Habit[];
+  onToggle?: (habitId: string, date: string) => void;
+}) {
   const tracked = habits.filter((habit) => !isTodo(habit));
   if (tracked.length === 0) return <EmptyMonthChart />;
-  return <MonthChart habits={tracked} />;
+  return <MonthChart habits={tracked} onToggle={onToggle} />;
 }
 
 const styles = StyleSheet.create({

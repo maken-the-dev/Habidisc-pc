@@ -240,8 +240,10 @@ const clockToDate = (clock: string | undefined, fallback: Date) => {
 
 export function AddHabitDialogRN({ visible, onClose, onAddHabit, initialStartMinutes, initialEndMinutes, initialScheduleDays, existingHabits = [], editingHabit = null }: AddHabitDialogProps) {
   const { theme } = useAppTheme();
-  const { sheetMaxHeight, compact } = useDeviceLayout();
+  const { sheetMaxHeight, compact, width: windowWidth } = useDeviceLayout();
   const insets = useSafeAreaInsets();
+  const webPopup = Platform.OS === 'web';
+  const popupWidth = Math.min(360, Math.max(280, windowWidth - 24));
   const [name, setName] = useState('');
   const [linkedHabitId, setLinkedHabitId] = useState<string | null>(null);
   const [selectedIcon, setSelectedIcon] = useState<keyof typeof Ionicons.glyphMap>('star');
@@ -566,7 +568,17 @@ export function AddHabitDialogRN({ visible, onClose, onAddHabit, initialStartMin
   const handleTimeChange = (_event: any, selectedDate?: Date) => {
     if (Platform.OS !== 'ios') setShowTimePicker(null);
     if (!selectedDate) return;
-    if (showTimePicker === 'end') {
+    applyPickedTime(showTimePicker === 'end' ? 'end' : 'start', selectedDate);
+  };
+
+  const formatTime = (date: Date) => {
+    const hours = date.getHours().toString().padStart(2, '0');
+    const minutes = date.getMinutes().toString().padStart(2, '0');
+    return `${hours}:${minutes}`;
+  };
+
+  const applyPickedTime = (which: 'start' | 'end', selectedDate: Date) => {
+    if (which === 'end') {
       const startMin = time.getHours() * 60 + time.getMinutes();
       const endMin = selectedDate.getHours() * 60 + selectedDate.getMinutes();
       if (endMin <= startMin) {
@@ -581,10 +593,55 @@ export function AddHabitDialogRN({ visible, onClose, onAddHabit, initialStartMin
     applyStartTime(selectedDate);
   };
 
-  const formatTime = (date: Date) => {
-    const hours = date.getHours().toString().padStart(2, '0');
-    const minutes = date.getMinutes().toString().padStart(2, '0');
-    return `${hours}:${minutes}`;
+  const renderTimeSelector = (which: 'start' | 'end') => {
+    const value = which === 'end' ? endTime : time;
+    if (Platform.OS === 'web') {
+      return (
+        <View style={[styles.statementTimeButton, chipStyle, styles.webTimeField]}>
+          <Ionicons name="time-outline" size={18} color={chrome} />
+          <Text style={[styles.statementTimeText, { color: theme.colors.dialogInk }]}>{formatTime(value)}</Text>
+          {React.createElement('input', {
+            type: 'time',
+            value: formatTime(value),
+            'aria-label': which === 'end' ? 'Until time' : 'Start time',
+            onChange: (event: { target: { value: string } }) => {
+              const raw = event.target.value;
+              if (!raw) return;
+              const [hours, minutes] = raw.split(':').map(Number);
+              const next = new Date(value);
+              next.setHours(Number.isFinite(hours) ? hours : 0, Number.isFinite(minutes) ? minutes : 0, 0, 0);
+              applyPickedTime(which, next);
+            },
+            onClick: (event: { currentTarget: { showPicker?: () => void } }) => {
+              event.currentTarget.showPicker?.();
+            },
+            style: {
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              right: 0,
+              bottom: 0,
+              width: '100%',
+              height: '100%',
+              opacity: 0,
+              cursor: 'pointer',
+              border: 'none',
+              background: 'transparent',
+            },
+          })}
+        </View>
+      );
+    }
+
+    return (
+      <TouchableOpacity
+        style={[styles.statementTimeButton, chipStyle]}
+        onPress={() => setShowTimePicker(which)}
+      >
+        <Ionicons name="time-outline" size={18} color={chrome} />
+        <Text style={[styles.statementTimeText, { color: theme.colors.dialogInk }]}>{formatTime(value)}</Text>
+      </TouchableOpacity>
+    );
   };
 
   const canSubmit =
@@ -601,8 +658,16 @@ export function AddHabitDialogRN({ visible, onClose, onAddHabit, initialStartMin
       transparent={true}
       onRequestClose={onClose}
     >
-      <View style={styles.modalOverlay}>
-        <View style={[styles.modalContent, { backgroundColor: theme.colors.dialogBg, maxHeight: sheetMaxHeight }]}>
+      <View style={[styles.modalOverlay, webPopup && styles.modalOverlayWeb]}>
+        <View style={[
+          styles.modalContent,
+          webPopup && styles.modalContentWeb,
+          {
+            backgroundColor: theme.colors.dialogBg,
+            maxHeight: sheetMaxHeight,
+            width: webPopup ? popupWidth : undefined,
+          },
+        ]}>
           {/* Premium Gradient Background */}
           <View style={styles.gradientBackground}>
             <Svg height="100%" width="100%" style={styles.gradientSvg}>
@@ -619,14 +684,19 @@ export function AddHabitDialogRN({ visible, onClose, onAddHabit, initialStartMin
           </View>
 
           {/* Header */}
-          <View style={[styles.modalHeader, { borderBottomColor: theme.colors.dialogBorder, padding: compact ? 14 : 20 }]}>
+          <View style={[styles.modalHeader, { borderBottomColor: theme.colors.dialogBorder, padding: webPopup || compact ? 14 : 20 }]}>
             <Text style={[styles.modalTitle, { color: theme.colors.dialogInk }]}>{editingHabit ? 'Edit Habit' : 'Create Habit'}</Text>
             <TouchableOpacity style={styles.closeButton} onPress={onClose}>
               <Ionicons name="close" size={24} color={theme.colors.dialogInk} />
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={[styles.modalBody, webPopup && styles.modalBodyWeb]}
+            contentContainerStyle={webPopup ? styles.modalBodyContentWeb : undefined}
+            showsVerticalScrollIndicator={webPopup}
+            keyboardShouldPersistTaps="handled"
+          >
             {/* Atomic Habits Implementation Intent */}
             <View style={[styles.intentSection, { backgroundColor: theme.colors.dialogFill, borderColor: theme.colors.dialogBorder }]}>
               <Text style={[styles.intentTitle, { color: theme.colors.dialogInk }]}>Implementation Intention</Text>
@@ -701,13 +771,7 @@ export function AddHabitDialogRN({ visible, onClose, onAddHabit, initialStartMin
                 <View style={styles.timeRowWithBell}>
                   <View style={styles.timeRow}>
                     <Text style={[styles.statementLabel, { color: theme.colors.dialogInk }]}>at</Text>
-                    <TouchableOpacity
-                      style={[styles.statementTimeButton, chipStyle]}
-                      onPress={() => setShowTimePicker('start')}
-                    >
-                      <Ionicons name="time-outline" size={18} color={chrome} />
-                      <Text style={[styles.statementTimeText, { color: theme.colors.dialogInk }]}>{formatTime(time)}</Text>
-                    </TouchableOpacity>
+                    {renderTimeSelector('start')}
                   </View>
                   
                   {/* Notification Mode Toggle: alarm -> notification -> silent -> alarm */}
@@ -744,13 +808,7 @@ export function AddHabitDialogRN({ visible, onClose, onAddHabit, initialStartMin
 
                 <View style={styles.statementRow}>
                   <Text style={[styles.statementLabel, { color: theme.colors.dialogInk }]}>until</Text>
-                  <TouchableOpacity
-                    style={[styles.statementTimeButton, chipStyle]}
-                    onPress={() => setShowTimePicker('end')}
-                  >
-                    <Ionicons name="time-outline" size={18} color={chrome} />
-                    <Text style={[styles.statementTimeText, { color: theme.colors.dialogInk }]}>{formatTime(endTime)}</Text>
-                  </TouchableOpacity>
+                  {renderTimeSelector('end')}
                 </View>
                 {!!timeError && (
                   <Text style={styles.timeError}>{timeError}</Text>
@@ -768,7 +826,7 @@ export function AddHabitDialogRN({ visible, onClose, onAddHabit, initialStartMin
                 </View>
               </View>
               
-              {showTimePicker && (
+              {showTimePicker && Platform.OS !== 'web' && (
                 <DateTimePicker
                   value={showTimePicker === 'end' ? endTime : time}
                   mode="time"
@@ -1124,7 +1182,7 @@ export function AddHabitDialogRN({ visible, onClose, onAddHabit, initialStartMin
           </ScrollView>
 
           {/* Footer - Create Button */}
-          <View style={[styles.modalFooter, { borderTopColor: theme.colors.dialogBorder, paddingBottom: Math.max(insets.bottom, 16) }]}>
+          <View style={[styles.modalFooter, webPopup && styles.modalFooterWeb, { borderTopColor: theme.colors.dialogBorder, paddingBottom: Math.max(insets.bottom, 16) }]}>
             <TouchableOpacity
               style={[
                 styles.createButton,
@@ -1160,6 +1218,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'flex-end',
   },
+  modalOverlayWeb: {
+    alignItems: 'flex-end',
+    paddingRight: 16,
+  },
   modalContent: {
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 24,
@@ -1167,6 +1229,12 @@ const styles = StyleSheet.create({
   maxHeight: '90%',
     position: 'relative',
     overflow: 'hidden',
+  },
+  modalContentWeb: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
   },
   gradientBackground: {
     position: 'absolute',
@@ -1204,6 +1272,14 @@ const styles = StyleSheet.create({
   modalBody: {
     padding: 20,
     zIndex: 1,
+  },
+  modalBodyWeb: {
+    padding: 16,
+    flexGrow: 1,
+    flexShrink: 1,
+  },
+  modalBodyContentWeb: {
+    paddingBottom: 12,
   },
   intentSection: {
     marginBottom: 28,
@@ -1311,6 +1387,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
     backgroundColor: 'rgba(255, 255, 255, 0.9)',
+  },
+  webTimeField: {
+    position: 'relative',
+    overflow: 'hidden',
   },
   statementTimeText: {
     fontSize: 15,
@@ -1526,6 +1606,10 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: 'rgba(0, 0, 0, 0.08)',
     zIndex: 1,
+  },
+  modalFooterWeb: {
+    padding: 14,
+    paddingTop: 12,
   },
   createButton: {
     flexDirection: 'row',

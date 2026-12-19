@@ -8,12 +8,13 @@ import { getGridCellSize, useContainerWidth } from '../hooks/useContainerWidth';
 interface TrophiesSectionProps {
   trophies: Trophy[];
   onViewAll: () => void;
+  compact?: boolean;
 }
 
 const GRID_PADDING = 16;
 const CARD_GAP = 8;
 
-export function TrophiesSection({ trophies, onViewAll }: TrophiesSectionProps) {
+export function TrophiesSection({ trophies, onViewAll, compact = false }: TrophiesSectionProps) {
   const { theme } = useAppTheme();
   const { width: gridWidth, onLayout: onGridLayout } = useContainerWidth();
   const SMALL_SIZE = Math.max(
@@ -179,8 +180,8 @@ export function TrophiesSection({ trophies, onViewAll }: TrophiesSectionProps) {
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
+    <View style={[styles.container, compact && styles.containerCompact]}>
+      <View style={[styles.header, compact && styles.headerCompact]}>
         <Text style={[styles.title, { color: theme.colors.text }]}>🏆 Your Trophies</Text>
         <TouchableOpacity style={[styles.viewAllButton, { backgroundColor: theme.colors.primarySoft }]} onPress={onViewAll}>
           <Text style={[styles.viewAllText, { color: theme.colors.primary }]}>View All</Text>
@@ -189,13 +190,13 @@ export function TrophiesSection({ trophies, onViewAll }: TrophiesSectionProps) {
       </View>
 
       {unlockedTrophies.length === 0 ? (
-        <View style={[styles.emptyState, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+        <View style={[styles.emptyState, compact && styles.emptyStateCompact, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
           <Text style={styles.emptyIcon}>🏆</Text>
           <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>No trophies yet</Text>
           <Text style={[styles.emptyText, { color: theme.colors.textMuted }]}>Complete habits to earn your first trophy!</Text>
         </View>
       ) : (
-        <View style={[styles.trophiesTray, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+        <View style={[styles.trophiesTray, compact && styles.trophiesTrayCompact, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
           <View style={styles.trophiesGrid} onLayout={onGridLayout}>
           {unlockedTrophies.slice(0, 8).map(trophy => {
             const isExpanded = expandedTrophyId === trophy.id;
@@ -330,12 +331,22 @@ function createTrophiesStyles(LARGE_SIZE: number) {
     marginTop: 24,
     marginBottom: 16,
   },
+  containerCompact: {
+    flex: 1,
+    minHeight: 0,
+    marginTop: 0,
+    marginBottom: 0,
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
     marginBottom: 16,
+  },
+  headerCompact: {
+    paddingHorizontal: 4,
+    marginBottom: 10,
   },
   title: {
     fontSize: 20,
@@ -369,6 +380,13 @@ function createTrophiesStyles(LARGE_SIZE: number) {
     borderColor: '#f1f5f9',
     borderStyle: 'dashed',
   },
+  emptyStateCompact: {
+    flex: 1,
+    justifyContent: 'center',
+    marginHorizontal: 0,
+    paddingVertical: 20,
+    borderRadius: 20,
+  },
   emptyIcon: {
     fontSize: 48,
     marginBottom: 12,
@@ -398,6 +416,12 @@ function createTrophiesStyles(LARGE_SIZE: number) {
     elevation: 3,
     borderWidth: 1,
     borderColor: '#f1f5f9',
+  },
+  trophiesTrayCompact: {
+    flex: 1,
+    minHeight: 0,
+    marginHorizontal: 0,
+    overflow: 'hidden',
   },
   
   // Compact Trophy Grid (same as AllTrophiesView)

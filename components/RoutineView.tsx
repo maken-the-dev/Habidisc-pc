@@ -1225,7 +1225,9 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   dayHeaderCellFixed: {
-    flex: 0,
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
   },
   daysHScroll: {
     flex: 1,

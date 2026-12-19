@@ -216,6 +216,7 @@ const styles = StyleSheet.create({
     color: '#6E6A62',
     paddingVertical: 4,
     paddingRight: 36,
+    userSelect: 'text',
   },
   inputTight: {
     fontSize: 22,

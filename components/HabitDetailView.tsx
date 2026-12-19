@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { BackHandler, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useDeviceLayout } from '../hooks/useDeviceLayout';
 import Animated, { FadeIn, SlideInRight } from 'react-native-reanimated';
 import { Habit, SubTask } from '../types/habit';
@@ -27,6 +27,7 @@ interface HabitDetailViewProps {
 export function HabitDetailView({ habit, viewDate, onBack, onDelete, onUpdateHabit }: HabitDetailViewProps) {
   const { theme } = useAppTheme();
   const { compact, gutter } = useDeviceLayout();
+  const isWeb = Platform.OS === 'web';
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showAddDaysDialog, setShowAddDaysDialog] = useState(false);
   const [calendarMode, setCalendarMode] = useState<CalendarViewMode>('30days');
@@ -356,40 +357,60 @@ export function HabitDetailView({ habit, viewDate, onBack, onDelete, onUpdateHab
 
         {/* Calendar — this month / 30 days / full year */}
         <Animated.View entering={FadeIn.delay(300)} style={[styles.calendarCard, { backgroundColor: theme.colors.surface }]}>
-          <Text style={[styles.calendarTitle, { color: theme.colors.text }]}>
-            {calendarMode === 'month' && currentMonthTitle}
-            {calendarMode === '30days' && 'Last 30 Days'}
-            {calendarMode === 'year' && `${now.getFullYear()} Overview`}
-          </Text>
+          <View style={isWeb ? styles.calendarHeaderWeb : undefined}>
+            <Text style={[styles.calendarTitle, isWeb && styles.calendarTitleWeb, { color: theme.colors.text }]}>
+              {calendarMode === 'month' && currentMonthTitle}
+              {calendarMode === '30days' && 'Last 30 Days'}
+              {calendarMode === 'year' && `${now.getFullYear()} Overview`}
+            </Text>
 
-          <View style={[styles.calendarModeRow, { backgroundColor: theme.colors.surfaceAlt }]}>
-            <TouchableOpacity
-              style={[styles.calendarModeBtn, calendarMode === 'month' && [styles.calendarModeBtnActive, { backgroundColor: theme.colors.surface }]]}
-              onPress={() => setCalendarMode('month')}
-              activeOpacity={0.7}
+            <View
+              style={[
+                styles.calendarModeRow,
+                isWeb && styles.calendarModeRowWeb,
+                { backgroundColor: theme.colors.surfaceAlt },
+              ]}
             >
-              <Text style={[styles.calendarModeText, { color: theme.colors.textMuted }, calendarMode === 'month' && { color: theme.colors.text }]}>
-                {currentMonthLabel}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.calendarModeBtn, calendarMode === '30days' && [styles.calendarModeBtnActive, { backgroundColor: theme.colors.surface }]]}
-              onPress={() => setCalendarMode('30days')}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.calendarModeText, { color: theme.colors.textMuted }, calendarMode === '30days' && { color: theme.colors.text }]}>
-                30 days
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.calendarModeBtn, calendarMode === 'year' && [styles.calendarModeBtnActive, { backgroundColor: theme.colors.surface }]]}
-              onPress={() => setCalendarMode('year')}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.calendarModeText, { color: theme.colors.textMuted }, calendarMode === 'year' && { color: theme.colors.text }]}>
-                Year
-              </Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.calendarModeBtn,
+                  isWeb && styles.calendarModeBtnWeb,
+                  calendarMode === 'month' && [styles.calendarModeBtnActive, { backgroundColor: theme.colors.surface }],
+                ]}
+                onPress={() => setCalendarMode('month')}
+                activeOpacity={0.7}
+              >
+                <Text numberOfLines={1} style={[styles.calendarModeText, isWeb && styles.calendarModeTextWeb, { color: theme.colors.textMuted }, calendarMode === 'month' && { color: theme.colors.text }]}>
+                  {currentMonthLabel}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.calendarModeBtn,
+                  isWeb && styles.calendarModeBtnWeb,
+                  calendarMode === '30days' && [styles.calendarModeBtnActive, { backgroundColor: theme.colors.surface }],
+                ]}
+                onPress={() => setCalendarMode('30days')}
+                activeOpacity={0.7}
+              >
+                <Text numberOfLines={1} style={[styles.calendarModeText, isWeb && styles.calendarModeTextWeb, { color: theme.colors.textMuted }, calendarMode === '30days' && { color: theme.colors.text }]}>
+                  30 days
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.calendarModeBtn,
+                  isWeb && styles.calendarModeBtnWeb,
+                  calendarMode === 'year' && [styles.calendarModeBtnActive, { backgroundColor: theme.colors.surface }],
+                ]}
+                onPress={() => setCalendarMode('year')}
+                activeOpacity={0.7}
+              >
+                <Text numberOfLines={1} style={[styles.calendarModeText, isWeb && styles.calendarModeTextWeb, { color: theme.colors.textMuted }, calendarMode === 'year' && { color: theme.colors.text }]}>
+                  Year
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
           {calendarMode === 'month' && (
@@ -881,6 +902,40 @@ const styles = StyleSheet.create({
   },
   calendarModeTextActive: {
     color: '#111827',
+  },
+  calendarHeaderWeb: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: 12,
+  },
+  calendarTitleWeb: {
+    flex: 1,
+    fontSize: 15,
+    marginBottom: 0,
+  },
+  calendarModeRowWeb: {
+    flexGrow: 0,
+    flexShrink: 0,
+    alignSelf: 'center',
+    marginBottom: 0,
+    padding: 3,
+    borderRadius: 8,
+    gap: 2,
+  },
+  calendarModeBtnWeb: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    minHeight: 28,
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+  },
+  calendarModeTextWeb: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   yearLegend: {
     flexDirection: 'row',

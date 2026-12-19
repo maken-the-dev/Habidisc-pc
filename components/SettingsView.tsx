@@ -7,7 +7,6 @@ import { useAppTheme } from '../contexts/ThemeContext';
 import { useDeviceLayout } from '../hooks/useDeviceLayout';
 import { Habit } from '../types/habit';
 import { chooseHabitExportFile, exportHabitsFile, HabitBackupFile, parseHabitExport } from '../utils/habitTransfer';
-import { AccountSyncCard } from './AccountSyncCard';
 
 interface SettingsViewProps {
   habits: Habit[];
@@ -178,7 +177,6 @@ export function SettingsView({
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <AccountSyncCard />
         <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
           <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Theme</Text>
           <View style={styles.themeList}>

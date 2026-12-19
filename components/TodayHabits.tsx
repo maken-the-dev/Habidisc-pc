@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useAppTheme } from '../contexts/ThemeContext';
@@ -20,6 +20,7 @@ interface TodayHabitsProps {
   onOpenList: () => void;
   composeRequest?: number;
   listRequest?: number;
+  fill?: boolean;
 }
 
 
@@ -271,8 +272,6 @@ function Header({
   icon = 'calendar-outline',
   count,
   onOpenList,
-  onExpand,
-  onClose,
   onAdd,
 }: {
   large?: boolean;
@@ -280,8 +279,6 @@ function Header({
   icon?: keyof typeof Ionicons.glyphMap;
   count?: string;
   onOpenList?: () => void;
-  onExpand?: () => void;
-  onClose?: () => void;
   onAdd?: () => void;
 }) {
   const { theme } = useAppTheme();
@@ -305,28 +302,6 @@ function Header({
             >
               {count}
             </Text>
-          </Pressable>
-        ) : null}
-        {onExpand ? (
-          <Pressable
-            onPress={onExpand}
-            hitSlop={8}
-            style={styles.pinHit}
-            accessibilityRole="button"
-            accessibilityLabel="Open full to-do list"
-          >
-            <Ionicons name="expand-outline" size={19} color={theme.colors.text} />
-          </Pressable>
-        ) : null}
-        {onClose ? (
-          <Pressable
-            onPress={onClose}
-            hitSlop={8}
-            style={styles.pinHit}
-            accessibilityRole="button"
-            accessibilityLabel="Close full to-do list"
-          >
-            <Ionicons name="close" size={22} color={theme.colors.text} />
           </Pressable>
         ) : null}
         {onAdd ? (
@@ -467,7 +442,7 @@ function TodoListBody({
   );
 }
 
-export function TodayHabits({ habits, onToggle, onUpdateHabit, onCreateTodo, onDelete, onOpenList, composeRequest = 0, listRequest = 0 }: TodayHabitsProps) {
+export function TodayHabits({ habits, onToggle, onUpdateHabit, onCreateTodo, onDelete, onOpenList, composeRequest = 0, listRequest = 0, fill = false }: TodayHabitsProps) {
   const { theme } = useAppTheme();
   const { height, short, insets, navBaseHeight } = useDeviceLayout();
   const cardHeight = useMemo(() => {
@@ -482,7 +457,6 @@ export function TodayHabits({ habits, onToggle, onUpdateHabit, onCreateTodo, onD
     return clock.getHours() * 60 + clock.getMinutes();
   });
   const [doneOpen, setDoneOpen] = useState(false);
-  const [fullPageOpen, setFullPageOpen] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
@@ -539,13 +513,6 @@ export function TodayHabits({ habits, onToggle, onUpdateHabit, onCreateTodo, onD
     setEditingHabit(habit ?? null);
     setEditId(null);
     setComposerOpen(true);
-    setFullPageOpen(false);
-  };
-
-  const openFullPage = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setEditId(null);
-    setFullPageOpen(true);
   };
 
   const listBodyProps: TodoListBodyProps = {
@@ -567,9 +534,9 @@ export function TodayHabits({ habits, onToggle, onUpdateHabit, onCreateTodo, onD
   };
 
   return (
-    <View>
-      <View style={[styles.shadow, { backgroundColor: theme.colors.surface }]}>
-      <View style={[styles.frame, { height: cardHeight }]}>
+    <View style={fill ? styles.fill : undefined}>
+      <View style={[styles.shadow, fill && styles.fill, { backgroundColor: theme.colors.surface }]}>
+      <View style={[styles.frame, fill ? styles.fillFrame : { height: cardHeight }]}>
               <View style={[styles.listCard, composerOpen && styles.listCardCompose, { backgroundColor: composerOpen ? '#FBF6E8' : theme.colors.surface }]}>
                 {composerOpen ? (
                   <TodoComposer
@@ -608,7 +575,6 @@ export function TodayHabits({ habits, onToggle, onUpdateHabit, onCreateTodo, onD
                   large
                   title="To-do"
                   icon="checkbox-outline"
-                  onExpand={openFullPage}
                   onAdd={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft).catch(() => {});
                     openComposer(null);
@@ -628,42 +594,6 @@ export function TodayHabits({ habits, onToggle, onUpdateHabit, onCreateTodo, onD
               </View>
       </View>
       </View>
-
-      <Modal
-        visible={fullPageOpen}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setFullPageOpen(false)}
-      >
-        <View style={styles.fullBackdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setFullPageOpen(false)} accessibilityLabel="Close to-do list" />
-          <View
-            style={[
-              styles.fullSheet,
-              { backgroundColor: theme.colors.surface, paddingBottom: Math.max(insets.bottom, 10) },
-            ]}
-          >
-            <Header
-              large
-              title="To-do"
-              icon="checkbox-outline"
-              onClose={() => setFullPageOpen(false)}
-              onAdd={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft).catch(() => {});
-                openComposer(null);
-              }}
-            />
-            <ScrollView
-              style={styles.fullScroll}
-              contentContainerStyle={styles.listContent}
-              showsVerticalScrollIndicator
-              onScrollBeginDrag={() => setEditId(null)}
-            >
-              <TodoListBody {...listBodyProps} expanded />
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -679,10 +609,18 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     elevation: 2,
   },
+  fill: {
+    flex: 1,
+    minHeight: 0,
+  },
   frame: {
     width: '100%',
     borderRadius: 18,
     overflow: 'hidden',
+  },
+  fillFrame: {
+    flex: 1,
+    minHeight: 240,
   },
   listCard: {
     flex: 1,
@@ -708,25 +646,6 @@ const styles = StyleSheet.create({
   },
   listFill: {
     flexGrow: 1,
-  },
-  fullBackdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(27, 58, 47, 0.32)',
-  },
-  fullSheet: {
-    width: '100%',
-    height: '85%',
-    maxHeight: '92%',
-    minHeight: 320,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    overflow: 'hidden',
-  },
-  fullScroll: {
-    flex: 1,
   },
   todoExpanded: {
     minHeight: 48,

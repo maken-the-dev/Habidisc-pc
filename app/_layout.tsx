@@ -1,3 +1,4 @@
+import '../utils/nativeAuthBounce';
 import { Stack } from 'expo-router';
 import { useCallback, useState } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
@@ -44,6 +45,13 @@ function ThemedRoot() {
       >
         <Stack.Screen
           name="index"
+          options={{
+            headerShown: false,
+            title: '',
+          }}
+        />
+        <Stack.Screen
+          name="login-callback"
           options={{
             headerShown: false,
             title: '',

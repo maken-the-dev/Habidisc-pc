@@ -23,7 +23,8 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=...
    - Authorized JavaScript origins: `http://localhost:5173` and `https://habidisc.tool.maken.dev`
 6. Supabase Auth URL config:
    - Site URL: `https://habidisc.tool.maken.dev`
-   - Redirect URLs: `http://localhost:5173`, `https://habidisc.tool.maken.dev`, `forge://login-callback`
+   - Redirect URLs: `http://localhost:5173`, `https://habidisc.tool.maken.dev`, `https://habidisc.tool.maken.dev/**`, `forge://login-callback`, `forge://**`
+   - Android currently returns through `https://habidisc.tool.maken.dev`, then the website opens `forge://login-callback`.
 
 ## 2. Local run
 

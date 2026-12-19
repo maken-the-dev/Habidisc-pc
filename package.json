@@ -2,7 +2,7 @@
   "name": "habidisc-web",
   "private": true,
   "version": "2.5.0",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "scripts": {
     "start": "expo start --web",
     "dev": "expo start --web --port 5173",

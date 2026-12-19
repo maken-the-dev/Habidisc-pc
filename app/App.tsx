@@ -17,6 +17,7 @@ import { LevelUpCelebration } from '../components/LevelUpCelebration';
 import { ListDayNavigator } from '../components/ListDayNavigator';
 import { ONBOARDING_KEYS, OnboardingFlow } from '../components/OnboardingFlow';
 import { SettingsView } from '../components/SettingsView';
+import { ProfileView } from '../components/ProfileView';
 import { CornerDock } from '../components/CornerDock';
 import { loadProfilePhotoUri } from '../utils/profilePhoto';
 import { RoutineView } from '../components/RoutineView';
@@ -140,6 +141,7 @@ export default function App() {
   const [habitViewDate, setHabitViewDate] = useState(() => startOfDay());
   const [showAllTrophies, setShowAllTrophies] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
   const [showLevelUpCelebration, setShowLevelUpCelebration] = useState(false);
   const [levelUpData, setLevelUpData] = useState<{
     oldLevel: number;
@@ -193,6 +195,28 @@ export default function App() {
   useEffect(() => {
     splashCompleteRef.current = splashComplete;
   }, [splashComplete]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const html = document.documentElement;
+    const body = document.body;
+    const prev = {
+      htmlOverflow: html.style.overflow,
+      htmlHeight: html.style.height,
+      bodyOverflow: body.style.overflow,
+      bodyHeight: body.style.height,
+    };
+    html.style.overflow = 'hidden';
+    html.style.height = '100%';
+    body.style.overflow = 'hidden';
+    body.style.height = '100%';
+    return () => {
+      html.style.overflow = prev.htmlOverflow;
+      html.style.height = prev.htmlHeight;
+      body.style.overflow = prev.bodyOverflow;
+      body.style.height = prev.bodyHeight;
+    };
+  }, []);
 
   useEffect(() => {
     isProRef.current = isPro;
@@ -388,7 +412,7 @@ export default function App() {
   useEffect(() => {
     if (!onboardingComplete) return;
     loadProfilePhotoUri().then(setProfilePhotoUri).catch(() => {});
-  }, [onboardingComplete, showSettings]);
+  }, [onboardingComplete, showSettings, showProfile]);
 
   useEffect(() => {
     if (isCheckingOnboarding) return;
@@ -1438,10 +1462,10 @@ export default function App() {
           }}
         />
       )}
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
       
       {!(routineLandscape && bottomNavPage === 2) && (
-      <View style={[styles.appHeader, { paddingRight: gutter }]}>
+      <View style={[styles.appHeader, { paddingRight: gutter }, Platform.OS === 'web' && bottomNavPage === 0 ? styles.flowNoSelect : null]}>
         <View style={styles.appHeaderLeft}>
           <Text
             style={[
@@ -1467,20 +1491,48 @@ export default function App() {
 
       {bottomNavPage === 0 ? (
       Platform.OS === 'web' ? (
-      <ScrollView
-        style={styles.scrollContainer}
-        contentContainerStyle={[
+      <View
+        style={[
           styles.flowPage,
-          styles.flowPageWeb,
+          isDesktop ? styles.flowPageWebDesktop : styles.flowPageWebFit,
+          styles.flowNoSelect,
           {
-            paddingBottom: bottomNavTotalHeight + 24,
-            paddingTop: 2,
+            paddingBottom: isDesktop ? 20 : bottomNavTotalHeight + 8,
+            paddingTop: isDesktop ? 8 : 2,
             paddingHorizontal: gutter,
           },
         ]}
-        showsVerticalScrollIndicator={false}
       >
-        <FlowMountains bleed={gutter} />
+        {isDesktop ? (
+        <>
+        <View style={styles.flowWebLeft}>
+          <LevelProgress
+            userLevel={userProgress.level}
+            trophies={userProgress.trophies}
+            onLevelUp={handleLevelUp}
+          />
+          <TodayHabits
+            habits={habits}
+            fill
+            composeRequest={composeRequest}
+            listRequest={listRequest}
+            onToggle={(habitId, date) => { toggleHabitCompletion(habitId, date); }}
+            onUpdateHabit={persistHabitUpdate}
+            onCreateTodo={assistantCreateTodo}
+            onOpenList={() => handleBottomNavChange(1)}
+            onDelete={(habitId) => { handleDeleteHabit(habitId, { type: 'all' }); }}
+          />
+        </View>
+        <View style={styles.flowWebChart}>
+          <StatsRadialChart
+            key={flowChartKey}
+            habits={habits}
+            onToggle={(habitId, date) => { toggleHabitCompletion(habitId, date); }}
+          />
+        </View>
+        </>
+        ) : (
+        <>
         <View style={styles.flowFront}>
         <LevelProgress
           userLevel={userProgress.level}
@@ -1489,6 +1541,7 @@ export default function App() {
         />
         <TodayHabits
           habits={habits}
+          fill
           composeRequest={composeRequest}
           listRequest={listRequest}
           onToggle={(habitId, date) => { toggleHabitCompletion(habitId, date); }}
@@ -1498,10 +1551,16 @@ export default function App() {
           onDelete={(habitId) => { handleDeleteHabit(habitId, { type: 'all' }); }}
         />
         </View>
-        <View style={[styles.flowChart, styles.flowChartWeb, { minHeight: isDesktop ? 560 : 420 }]}>
-          <StatsRadialChart key={flowChartKey} habits={habits} />
+        <View style={[styles.flowChart, styles.flowChartWebFit]}>
+          <StatsRadialChart
+            key={flowChartKey}
+            habits={habits}
+            onToggle={(habitId, date) => { toggleHabitCompletion(habitId, date); }}
+          />
         </View>
-      </ScrollView>
+        </>
+        )}
+      </View>
       ) : (
       <View
         style={[
@@ -1532,7 +1591,11 @@ export default function App() {
         />
         </View>
         <View style={styles.flowChart}>
-          <StatsRadialChart key={flowChartKey} habits={habits} />
+          <StatsRadialChart
+            key={flowChartKey}
+            habits={habits}
+            onToggle={(habitId, date) => { toggleHabitCompletion(habitId, date); }}
+          />
         </View>
       </View>
       )
@@ -1557,6 +1620,26 @@ export default function App() {
           }}
           onToggleComplete={toggleHabitCompletion}
         />
+      ) : bottomNavPage === 3 && Platform.OS === 'web' ? (
+      <View
+        style={[
+          styles.statsPageWeb,
+          {
+            paddingHorizontal: gutter,
+            paddingTop: 8,
+            paddingBottom: isDesktop ? 16 : bottomNavTotalHeight + 8,
+          },
+        ]}
+      >
+        <StatsView
+          habits={habits}
+          userProgress={userProgress}
+          onViewAllTrophies={() => {
+            if (!isPro) showViewTrophiesAd();
+            setShowAllTrophies(true);
+          }}
+        />
+      </View>
       ) : (
       <ScrollView
         ref={listScrollRef}
@@ -1750,6 +1833,16 @@ export default function App() {
         </View>
       )}
 
+      {showProfile && (
+        <View style={[styles.pageOverlay, { backgroundColor: theme.colors.bg }]}>
+          <ProfileView
+            photoUri={profilePhotoUri}
+            onBack={() => setShowProfile(false)}
+            onPhotoChange={setProfilePhotoUri}
+          />
+        </View>
+      )}
+
       {showSettings && (
         <View style={[styles.pageOverlay, { backgroundColor: theme.colors.bg }]}>
           <SettingsView
@@ -1787,11 +1880,11 @@ export default function App() {
         </View>
       )}
       </View>
-      {!(showSettings || showAllTrophies || selectedHabitData) && (
+      {!(showSettings || showProfile || showAllTrophies || selectedHabitData) && (
         <CornerDock
           photoUri={profilePhotoUri}
           onSettings={() => setShowSettings(true)}
-          onProfile={() => setShowSettings(true)}
+          onProfile={() => setShowProfile(true)}
           bottom={isDesktop ? 16 : bottomNavTotalHeight + 12}
           left={isDesktop ? 14 : 12}
         />
@@ -1808,6 +1901,7 @@ const styles = StyleSheet.create({
   },
   appContainer: {
     flex: 1,
+    minHeight: 0,
     backgroundColor: '#faf5ff',
   },
   pageOverlay: {
@@ -1909,9 +2003,50 @@ const styles = StyleSheet.create({
   flowPageWeb: {
     flexGrow: 1,
   },
+  flowPageWebFit: {
+    flex: 1,
+    minHeight: 0,
+    overflow: 'hidden',
+  },
+  statsPageWeb: {
+    flex: 1,
+    minHeight: 0,
+    width: '100%',
+    maxWidth: 1280,
+    alignSelf: 'center',
+    overflow: 'hidden',
+  },
+  flowNoSelect: {
+    userSelect: 'none',
+  },
+  flowPageWebDesktop: {
+    flex: 1,
+    minHeight: 0,
+    maxWidth: 1280,
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 22,
+    overflow: 'hidden',
+  },
+  flowWebLeft: {
+    width: 400,
+    maxWidth: '42%',
+    minWidth: 320,
+    gap: 14,
+    minHeight: 0,
+  },
+  flowWebChart: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 0,
+  },
   flowChartWeb: {
     flexGrow: 0,
     flexShrink: 0,
+  },
+  flowChartWebFit: {
+    flex: 1,
+    minHeight: 0,
   },
   // List View Styles
   listPage: {
