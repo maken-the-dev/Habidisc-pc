@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "Habidisc",
+    "slug": "habidisc-web",
+    "version": "2.5.0",
+    "orientation": "default",
+    "icon": "./assets/icon/app-icon.png",
+    "scheme": "habidisc",
+    "userInterfaceStyle": "automatic",
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/icon/app-icon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-splash-screen"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
