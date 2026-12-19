@@ -28,6 +28,7 @@ import { VoiceFab } from '../components/VoiceFab';
 import { HabiCoach } from '../components/HabiCoach';
 import { TodoDraft } from '../components/TodoComposer';
 import { StatsView } from '../components/StatsViewRN';
+import { SyncToast } from '../components/SyncToast';
 import { SubscriptionModal } from '../components/SubscriptionModal';
 import { useFinishSplash, useSplashComplete } from '../contexts/SplashCompleteContext';
 import { useAppTheme } from '../contexts/ThemeContext';
@@ -42,7 +43,8 @@ import { HabitDraft } from '../utils/assistantTools';
 import { applyHomeWidgetToggles, consumeHomeWidgetToggles, publishHomeWidgets } from '../utils/homeWidgets';
 import { consumeWidgetAction, subscribeWidgetAction, WidgetAction } from '../utils/widgetLink';
 import { HABIT_COLOR_SCHEME, HabitLibrary, activeHabits, collectTodos, copyHabitsForTemplate, freshTemplateId, loadHabitLibrary, saveHabitLibrary, withActiveHabits } from '../utils/habitTemplates';
-import { libraryHasData, pullCloudLibrary, pushCloudLibrary } from '../utils/cloudSync';
+import { libraryHasData, mergeHabitLibraries, omitDeletedTemplates, omitLibraryIds, pullCloudLibrary, pushCloudLibrary } from '../utils/cloudSync';
+import { hasInternet, isNetworkError } from '../utils/network';
 import { supabase } from '../utils/supabase';
 import { LevelService } from '../utils/levelService';
 import NotificationService from '../utils/notificationService';
@@ -110,6 +112,20 @@ export default function App() {
   const justFinishedOnboarding = useRef(false);
   const widgetTogglesReady = useRef(false);
   const [library, setLibrary] = useState<HabitLibrary | null>(null);
+  const libraryRef = useRef<HabitLibrary | null>(null);
+  const applyingRemoteLibrary = useRef(false);
+  const pendingCloudSync = useRef(false);
+  const cloudSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncedItemIds = useRef<string>('');
+  const didAccountPull = useRef(false);
+  const deletedItemIds = useRef(new Set<string>());
+  const knownItemIds = useRef<Set<string> | null>(null);
+  const deletedTemplateIds = useRef(new Set<string>());
+  const knownTemplateIds = useRef<Set<string> | null>(null);
+  const syncInFlight = useRef(false);
+  const queuedCloudSync = useRef(false);
+  const [syncToast, setSyncToast] = useState<{ message: string; tone: 'ok' | 'offline' } | null>(null);
+  libraryRef.current = library;
   const habits = useMemo(() => activeHabits(library), [library]);
   const setHabits = useCallback((update: SetStateAction<Habit[]>) => {
     setLibrary(prev => {
@@ -651,39 +667,168 @@ export default function App() {
     });
   }, [library]);
 
+  const syncToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showSyncToast = useCallback((message: string, tone: 'ok' | 'offline') => {
+    setSyncToast({ message, tone });
+    if (syncToastTimer.current) clearTimeout(syncToastTimer.current);
+    syncToastTimer.current = setTimeout(() => setSyncToast(null), 2800);
+  }, []);
+
+  const libraryItemIds = (value: HabitLibrary | null) => {
+    if (!value) return '';
+    const ids = [
+      ...value.templates.flatMap(template => template.habits.map(habit => habit.id)),
+      ...(value.todos ?? []).map(todo => todo.id),
+    ];
+    return ids.sort().join('|');
+  };
+
+  const librarySyncKey = (value: HabitLibrary | null) => {
+    if (!value) return '';
+    const templates = value.templates
+      .map(template => `${template.id}:${template.name}`)
+      .sort()
+      .join('|');
+    return `${value.activeId}::${templates}::${libraryItemIds(value)}`;
+  };
+
+  const libraryIdSet = (value: HabitLibrary | null) => {
+    const ids = new Set<string>();
+    if (!value) return ids;
+    value.templates.forEach(template => template.habits.forEach(habit => ids.add(habit.id)));
+    (value.todos ?? []).forEach(todo => ids.add(todo.id));
+    return ids;
+  };
+
+  const templateIdSet = (value: HabitLibrary | null) => {
+    const ids = new Set<string>();
+    value?.templates.forEach(template => ids.add(template.id));
+    return ids;
+  };
+
+  const syncAccountLibrary = useCallback(async (_pullFirst = true) => {
+    if (!supabase) return;
+    const current = libraryRef.current;
+    if (!current) return;
+    const { data } = await supabase.auth.getSession();
+    const userId = data.session?.user.id;
+    if (!userId) return;
+    if (syncInFlight.current) {
+      queuedCloudSync.current = true;
+      return;
+    }
+    const firstPull = !didAccountPull.current;
+    const startedKey = librarySyncKey(current);
+    if (!(await hasInternet())) {
+      pendingCloudSync.current = true;
+      if (firstPull || startedKey !== syncedItemIds.current) {
+        showSyncToast('No internet', 'offline');
+      }
+      return;
+    }
+    syncInFlight.current = true;
+    try {
+      const remote = await pullCloudLibrary(userId);
+      const latest = libraryRef.current ?? current;
+      let next = omitDeletedTemplates(
+        omitLibraryIds(
+          mergeHabitLibraries(latest, remote && (libraryHasData(remote) || remote.templates.length > 0) ? remote : null),
+          deletedItemIds.current,
+        ),
+        deletedTemplateIds.current,
+      );
+      libraryRef.current = next;
+      if (JSON.stringify(next) !== JSON.stringify(latest)) {
+        applyingRemoteLibrary.current = true;
+        setLibrary(next);
+      }
+      await pushCloudLibrary(userId, next);
+      pendingCloudSync.current = false;
+      const idsChanged = librarySyncKey(next) !== syncedItemIds.current;
+      didAccountPull.current = true;
+      syncedItemIds.current = librarySyncKey(next);
+      deletedItemIds.current.clear();
+      deletedTemplateIds.current.clear();
+      if (firstPull || idsChanged) showSyncToast('Synced', 'ok');
+    } catch (error) {
+      if (isNetworkError(error) || !(await hasInternet())) {
+        pendingCloudSync.current = true;
+        if (firstPull || librarySyncKey(libraryRef.current) !== syncedItemIds.current) {
+          showSyncToast('No internet', 'offline');
+        }
+        return;
+      }
+      console.error('Failed to sync habits to the cloud:', error);
+    } finally {
+      syncInFlight.current = false;
+      if (queuedCloudSync.current) {
+        queuedCloudSync.current = false;
+        syncAccountLibrary(true).catch(() => {});
+      }
+    }
+  }, []);
+
   useEffect(() => {
     if (!library) return;
     saveHabitLibrary(library).catch(error => {
       console.error('Failed to save habit templates:', error);
     });
     publishHomeWidgets(activeHabits(library));
-    if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => {
-      const userId = data.session?.user.id;
-      if (!userId) return;
-      pushCloudLibrary(userId, library).catch(error => {
-        console.error('Failed to sync habits to the cloud:', error);
+    const nextIds = libraryIdSet(library);
+    const nextTemplateIds = templateIdSet(library);
+    if (knownItemIds.current && didAccountPull.current) {
+      knownItemIds.current.forEach((id) => {
+        if (!nextIds.has(id)) deletedItemIds.current.add(id);
       });
-    }).catch(() => {});
-  }, [library]);
+      nextIds.forEach((id) => deletedItemIds.current.delete(id));
+    }
+    if (knownTemplateIds.current && didAccountPull.current) {
+      knownTemplateIds.current.forEach((id) => {
+        if (!nextTemplateIds.has(id)) deletedTemplateIds.current.add(id);
+      });
+      nextTemplateIds.forEach((id) => deletedTemplateIds.current.delete(id));
+    }
+    knownItemIds.current = nextIds;
+    knownTemplateIds.current = nextTemplateIds;
+    if (!supabase) return;
+    if (applyingRemoteLibrary.current) {
+      applyingRemoteLibrary.current = false;
+      return;
+    }
+    if (cloudSyncTimer.current) clearTimeout(cloudSyncTimer.current);
+    cloudSyncTimer.current = setTimeout(() => {
+      syncAccountLibrary(true).catch(() => {});
+    }, 350);
+    return () => {
+      if (cloudSyncTimer.current) clearTimeout(cloudSyncTimer.current);
+    };
+  }, [library, syncAccountLibrary]);
 
   useEffect(() => {
     if (!supabase) return;
-    const { data } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (!session?.user || (event !== 'SIGNED_IN' && event !== 'INITIAL_SESSION' && event !== 'TOKEN_REFRESHED')) return;
-      try {
-        const remote = await pullCloudLibrary(session.user.id);
-        if (remote && libraryHasData(remote)) {
-          setLibrary(remote);
-          return;
-        }
-        if (library) await pushCloudLibrary(session.user.id, library);
-      } catch (error) {
-        console.error('Failed to pull cloud habits:', error);
-      }
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!session?.user || (event !== 'SIGNED_IN' && event !== 'INITIAL_SESSION')) return;
+      syncAccountLibrary(true).catch(() => {});
     });
     return () => data.subscription.unsubscribe();
-  }, [library]);
+  }, [syncAccountLibrary]);
+
+  useEffect(() => {
+    const retry = () => {
+      syncAccountLibrary(true).catch(() => {});
+    };
+    const stateSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') retry();
+    });
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.addEventListener('online', retry);
+      return () => {
+        stateSub.remove();
+        window.removeEventListener('online', retry);
+      };
+    }
+    return () => stateSub.remove();
+  }, [syncAccountLibrary]);
 
   useEffect(() => {
     let live = true;
@@ -1890,6 +2035,7 @@ export default function App() {
         />
       )}
     </View>
+    <SyncToast message={syncToast?.message ?? null} tone={syncToast?.tone ?? 'ok'} bottom={isDesktop ? 28 : bottomNavTotalHeight + 12} />
     </View>
   );
 }

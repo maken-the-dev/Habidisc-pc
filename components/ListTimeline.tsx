@@ -31,7 +31,7 @@ interface ListTimelineProps {
 export function ListTimeline({
   habits,
   activeDate,
-  onToggle,
+  onSetCompleted,
   onViewDetails,
   onEditHabit,
   onDeleteHabit,
@@ -183,7 +183,7 @@ export function ListTimeline({
                 joinedAbove={joinedAbove}
                 joinedBelow={joinedBelow}
                 isLast={index === timed.length - 1 && anytime.length === 0}
-                onToggle={onToggle}
+                onSetCompleted={onSetCompleted}
                 onViewDetails={() => onViewDetails(habit)}
                 onEdit={() => onEditHabit(habit.id)}
                 onDelete={() => onDeleteHabit(habit.id)}
@@ -227,7 +227,7 @@ export function ListTimeline({
                   setSelectedId(current => current === habit.id ? null : habit.id);
                 }}
                 isLast={index === anytime.length - 1}
-                onToggle={onToggle}
+                onSetCompleted={onSetCompleted}
                 onViewDetails={() => onViewDetails(habit)}
                 onEdit={() => onEditHabit(habit.id)}
                 onDelete={() => onDeleteHabit(habit.id)}

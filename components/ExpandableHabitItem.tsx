@@ -70,7 +70,7 @@ interface ExpandableHabitItemProps {
 export function ExpandableHabitItem({
   habit,
   activeDate,
-  onToggle,
+  onSetCompleted,
   onViewDetails,
   onEdit,
   onDelete,
@@ -267,68 +267,12 @@ export function ExpandableHabitItem({
 
   const handleMainToggle = async () => {
     const newCompleted = !isCompleted;
-    
-    let updatedCompletion = {
-      ...dayCompletion,
-      completed: newCompleted,
-      completedAt: newCompleted ? new Date().toISOString() : undefined
-    };
-
-    if (newCompleted) {
-      // When completing: fill all criteria
-      
-      // Complete all sub-tasks
-      if (habitHasSubTasks(habit)) {
-        const allSubTasksCompleted: Record<string, boolean> = {};
-        habit.subTasks!.forEach(subTask => {
-          allSubTasksCompleted[subTask.id] = true;
-        });
-        updatedCompletion.subTasks = allSubTasksCompleted;
-      }
-      
-      // Set counter to target
-      if (habit.counterConfig?.enabled) {
-        updatedCompletion.counterValue = habit.counterConfig.target;
-      }
-      
-      // Mark timer as completed
-      if (habit.timerConfig?.enabled) {
-        updatedCompletion.timerCompleted = true;
-        // Stop any running timer
-        setTimerRunning(false);
-        setTimerSeconds(0);
-        setShowTimerOptions(false);
-      }
-    } else {
-      // When uncompleting: reset all criteria
-      
-      // Reset all sub-tasks
-      updatedCompletion.subTasks = {};
-      
-      // Reset counter
-      updatedCompletion.counterValue = 0;
-      
-      // Reset timer
-      updatedCompletion.timerCompleted = false;
+    if (habit.timerConfig?.enabled) {
       setTimerRunning(false);
       setTimerSeconds(0);
       setShowTimerOptions(false);
     }
-
-    const updatedHabit = {
-      ...habit,
-      completions: {
-        ...habit.completions,
-          [activeDate]: updatedCompletion
-      }
-    };
-
-    onUpdateHabit(updatedHabit);
-    
-    // Call the parent's onToggle to play sound when completing
-    if (newCompleted) {
-      onToggle(habit.id, activeDate);
-    }
+    await onSetCompleted(habit.id, activeDate, newCompleted);
   };
 
   const canDrag = !!habit.time;

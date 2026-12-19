@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Image, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { APP_ICONS } from '../constants/brand';
 import { THEME_IDS, THEME_LABELS, ThemeId } from '../constants/themes';
 import { useAppTheme } from '../contexts/ThemeContext';
@@ -305,16 +305,19 @@ export function SettingsView({
                         Alert.alert('Keep one template', 'Add another template before deleting this one.');
                         return;
                       }
+                      const remove = () => {
+                        if (editingId === template.id) setEditingId(null);
+                        onDeleteTemplate(template.id);
+                      };
+                      if (Platform.OS === 'web') {
+                        if (typeof window !== 'undefined' && window.confirm(`Delete ${template.name}? Its habits will be removed.`)) {
+                          remove();
+                        }
+                        return;
+                      }
                       Alert.alert('Delete template', `Delete ${template.name}? Its habits will be removed.`, [
                         { text: 'Cancel', style: 'cancel' },
-                        {
-                          text: 'Delete',
-                          style: 'destructive',
-                          onPress: () => {
-                            if (editingId === template.id) setEditingId(null);
-                            onDeleteTemplate(template.id);
-                          },
-                        },
+                        { text: 'Delete', style: 'destructive', onPress: remove },
                       ]);
                     }}
                     accessibilityLabel="Delete template"

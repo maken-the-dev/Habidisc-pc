@@ -81,3 +81,28 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- Keep one row per user habit/todo if an older table used id alone as the key.
+do $$
+begin
+  if exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.habits'::regclass
+      and contype = 'p'
+      and pg_get_constraintdef(oid) = 'PRIMARY KEY (id)'
+  ) then
+    alter table public.habits drop constraint habits_pkey;
+    alter table public.habits add primary key (user_id, id);
+  end if;
+  if exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.todos'::regclass
+      and contype = 'p'
+      and pg_get_constraintdef(oid) = 'PRIMARY KEY (id)'
+  ) then
+    alter table public.todos drop constraint todos_pkey;
+    alter table public.todos add primary key (user_id, id);
+  end if;
+end $$;
