@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
@@ -252,14 +252,18 @@ function ringLayout(count: number) {
   };
 }
 
-function visibleBounds(layout: ReturnType<typeof ringLayout>) {
+function visibleBounds(layout: ReturnType<typeof ringLayout>, fullDisc = false) {
   const reach = layout.labelRadius + layout.dayFont * 2;
   const outer = (layout.radii[0] ?? layout.centerR) + layout.thickness / 2;
   let minX = layout.barLeft;
   let maxX = layout.barLeft;
   let minY = layout.cy;
   let maxY = layout.cy;
-  for (const deg of [START_DEG, 90, VISIBLE_END_DEG]) {
+  const endDeg = fullDisc ? END_DEG : VISIBLE_END_DEG;
+  const samples = fullDisc
+    ? Array.from({ length: 13 }, (_, index) => START_DEG + ((endDeg - START_DEG) * index) / 12)
+    : [START_DEG, 90, VISIBLE_END_DEG];
+  for (const deg of samples) {
     for (const radius of [reach, outer]) {
       const point = polarToXY(layout.cx, layout.cy, radius, degToRad(deg));
       minX = Math.min(minX, point.x);
@@ -293,8 +297,8 @@ function legacyFit(layout: ReturnType<typeof ringLayout>, boxW: number, boxH: nu
   };
 }
 
-function fitArc(layout: ReturnType<typeof ringLayout>, boxW: number, boxH: number) {
-  const bounds = visibleBounds(layout);
+function fitArc(layout: ReturnType<typeof ringLayout>, boxW: number, boxH: number, fullDisc = false) {
+  const bounds = visibleBounds(layout, fullDisc);
   const margin = 8;
   const availW = Math.max(1, boxW - margin * 2);
   const availH = Math.max(1, boxH - margin * 2);
@@ -389,7 +393,7 @@ function EmptyMonthChart() {
   const { theme } = useAppTheme();
   const layout = useMemo(() => ringLayout(1), []);
   const [box, setBox] = useState({ width: 0, height: 0 });
-  const placed = fitArc(layout, box.width, box.height);
+  const placed = fitArc(layout, box.width, box.height, Platform.OS === 'web');
   const scale = placed.scale;
   const canvasWidth = layout.viewW * scale;
   const canvasHeight = layout.viewH * scale;
@@ -487,20 +491,25 @@ function MonthChart({ habits }: { habits: Habit[] }) {
   }, [layout]);
 
   const sideInset = pageCount > 1 ? 36 : 0;
-  const fitWidth = Math.max(0, (windowW >= 768 ? Math.min(box.width, 520) : box.width) - sideInset * 2);
+  const fitWidth = Math.max(0, (Platform.OS === 'web' ? box.width : windowW >= 768 ? Math.min(box.width, 520) : box.width) - sideInset * 2);
   const fitHeight = box.height;
-  const placed = visibleRings.length >= RINGS_PER_PAGE
-    ? legacyFit(layout, fitWidth, fitHeight)
-    : fitArc(layout, fitWidth, fitHeight);
+  const fullDisc = Platform.OS === 'web';
+  const placed = fullDisc
+    ? fitArc(layout, fitWidth, fitHeight, true)
+    : visibleRings.length >= RINGS_PER_PAGE
+      ? legacyFit(layout, fitWidth, fitHeight)
+      : fitArc(layout, fitWidth, fitHeight);
   const scale = placed.scale;
   const canvasWidth = layout.viewW * scale;
   const canvasHeight = layout.viewH * scale;
   const canvasTop = placed.canvasTop;
   const canvasLeft = placed.canvasLeft;
-  const clipHeight = Math.min(
-    fitHeight,
-    Math.max(1, canvasTop + horizontalClipBottom(layout) * scale + 6),
-  );
+  const clipHeight = fullDisc
+    ? fitHeight
+    : Math.min(
+      fitHeight,
+      Math.max(1, canvasTop + horizontalClipBottom(layout) * scale + 6),
+    );
   const centerDiameter = layout.centerR * 2 * scale;
   const pivotX = layout.cx * scale;
   const pivotY = layout.cy * scale;
@@ -528,6 +537,11 @@ function MonthChart({ habits }: { habits: Habit[] }) {
 
   useEffect(() => {
     if (scale <= 0) return;
+    if (fullDisc) {
+      cancelAnimation(rotation);
+      rotation.value = 0;
+      return;
+    }
     const spinKey = `${year}-${monthIndex}-${todayDay ?? 'na'}`;
     if (spunKey.current === spinKey) return;
     spunKey.current = spinKey;
@@ -538,7 +552,7 @@ function MonthChart({ habits }: { habits: Habit[] }) {
     cancelAnimation(rotation);
     rotation.value = 0;
     rotation.value = withTiming(target, { duration, easing: Easing.out(Easing.cubic) });
-  }, [isCurrentMonth, monthIndex, rotation, scale, todayDay, year]);
+  }, [fullDisc, isCurrentMonth, monthIndex, rotation, scale, todayDay, year]);
 
   useEffect(() => () => cancelAnimation(rotation), [rotation]);
 
@@ -614,7 +628,7 @@ function MonthChart({ habits }: { habits: Habit[] }) {
             left: 0,
             width: box.width,
             height: clipHeight,
-            overflow: 'hidden',
+            overflow: fullDisc ? 'visible' : 'hidden',
           }}
         >
         <Animated.View
@@ -628,7 +642,7 @@ function MonthChart({ habits }: { habits: Habit[] }) {
               left: canvasLeft,
               top: canvasTop,
             },
-            spinStyle,
+            fullDisc ? null : spinStyle,
           ]}
         >
           <Svg
@@ -704,6 +718,7 @@ function MonthChart({ habits }: { habits: Habit[] }) {
           </Svg>
         </Animated.View>
 
+        {!fullDisc && (
         <Svg
           pointerEvents="none"
           width={canvasWidth}
@@ -717,10 +732,13 @@ function MonthChart({ habits }: { habits: Habit[] }) {
             fillRule="evenodd"
           />
         </Svg>
+        )}
 
+        {!fullDisc && (
         <GestureDetector gesture={spinGesture}>
           <View collapsable={false} style={StyleSheet.absoluteFill} />
         </GestureDetector>
+        )}
 
           {visibleRings.map((ring, ringIndex) => {
             const palette = paletteFor(ring.color, ringIndex);
@@ -861,7 +879,7 @@ const styles = StyleSheet.create({
     minHeight: 0,
     backgroundColor: 'transparent',
     borderRadius: 18,
-    overflow: 'hidden',
+    overflow: Platform.OS === 'web' ? 'visible' : 'hidden',
     alignSelf: 'stretch',
     alignItems: 'center',
     justifyContent: 'center',

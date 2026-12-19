@@ -31,12 +31,13 @@ import { THEMES } from '../constants/themes';
 import { POWER_QUOTES } from '../data/powerQuotes';
 import { useProfilePhoto } from '../hooks/useProfilePhoto';
 import { persistProfilePhoto, USER_PHOTO_KEY } from '../utils/profilePhoto';
+import { AccountLoginForm } from './AccountLoginForm';
 
 /** Onboarding is always Grove — independent of the in-app Ember/Grove toggle. */
 const ONBOARDING_THEME = THEMES.grove;
 
 const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
-const LAST_STEP = 2;
+const LAST_STEP = 3;
 
 // Storage keys
 export const ONBOARDING_KEYS = {
@@ -241,7 +242,9 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
     };
   }, [animateKeyboardForm, restPad]);
 
-  const isInputStep = currentStep === 1;
+  const isNameStep = currentStep === 1;
+  const isLoginStep = currentStep === 2;
+  const isInputStep = isNameStep || isLoginStep;
   const avatarSize = isSmallDevice ? 148 : 176;
   const avatarScaleTo = (isSmallDevice ? 112 : 128) / avatarSize;
   const titleSize = isSmallDevice ? 26 : Math.min(36, SCREEN_WIDTH * 0.09);
@@ -448,7 +451,48 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
           </Animated.View>
         );
 
-      case 2: // Final Screen
+      case 2: // Account login
+        return (
+          <Animated.View style={[styles.stepContainer, styles.loginStep, animatedStyle]}>
+            <View style={[styles.iconCircle, styles.loginIcon, { backgroundColor: theme.colors.primarySoft, borderColor: theme.colors.primary, shadowColor: theme.colors.primary }]}>
+              <Ionicons name="cloud-outline" size={36} color={theme.colors.primary} />
+            </View>
+            <Text style={[styles.title, { color: theme.colors.dialogInk }]}>
+              Sign in to sync
+            </Text>
+            <Text style={[styles.subtitle, styles.loginSubtitle, { color: theme.colors.dialogMuted }]}>
+              Keep habits on this device and the web. You can skip and sign in later from Settings.
+            </Text>
+            <View style={styles.loginForm}>
+              <AccountLoginForm compact />
+            </View>
+            <View style={[styles.buttonRow, { marginTop: 16 }]}>
+              <AnimatedTouchable
+                style={[styles.secondaryButton, { paddingVertical: buttonPadding, backgroundColor: theme.colors.primarySoft, borderColor: theme.colors.border }]}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  handleNext();
+                }}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.secondaryButtonText, { color: theme.colors.dialogInk }]}>Skip</Text>
+              </AnimatedTouchable>
+              <AnimatedTouchable
+                style={[styles.primaryButton, { paddingVertical: buttonPadding, backgroundColor: theme.colors.primary, shadowColor: theme.colors.primary }]}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  handleNext();
+                }}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.primaryButtonText}>Next</Text>
+                <Ionicons name="arrow-forward" size={20} color="#FFF" />
+              </AnimatedTouchable>
+            </View>
+          </Animated.View>
+        );
+
+      case 3: // Final Screen
         return (
           <Animated.View style={[styles.stepContainer, animatedStyle]}>
             <View style={[styles.iconCircle, { backgroundColor: theme.colors.primarySoft, borderColor: theme.colors.primary, shadowColor: theme.colors.primary }]}>
@@ -505,9 +549,13 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
           contentContainerStyle={[
             styles.scrollContent,
             !isInputStep && styles.scrollContentTall,
-            isInputStep && {
+            isNameStep && {
               justifyContent: 'flex-end',
               paddingBottom: keyboardInset,
+            },
+            isLoginStep && {
+              justifyContent: 'center',
+              paddingBottom: 120,
             },
           ]}
           showsVerticalScrollIndicator={false}
@@ -547,7 +595,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
           },
         ]}
       >
-        {[0, 1, LAST_STEP].map((step) => (
+        {[0, 1, 2, LAST_STEP].map((step) => (
           <View
             key={step}
             style={[
@@ -610,6 +658,20 @@ function createOnboardingStyles(SCREEN_WIDTH: number, SCREEN_HEIGHT: number, isS
     minHeight: 0,
     paddingBottom: 16,
     width: '100%',
+  },
+  loginStep: {
+    minHeight: 0,
+    paddingBottom: 8,
+    width: '100%',
+  },
+  loginIcon: {
+    width: isSmallDevice ? 72 : 84,
+    height: isSmallDevice ? 72 : 84,
+    borderRadius: isSmallDevice ? 36 : 42,
+    marginBottom: isSmallDevice ? 16 : 20,
+  },
+  loginSubtitle: {
+    marginBottom: isSmallDevice ? 16 : 20,
   },
   avatarWrap: {
     alignItems: 'center',
@@ -767,6 +829,10 @@ function createOnboardingStyles(SCREEN_WIDTH: number, SCREEN_HEIGHT: number, isS
     maxWidth: isSmallDevice ? 300 : 360,
     gap: 12,
     justifyContent: 'space-between',
+  },
+  loginForm: {
+    width: '100%',
+    maxWidth: isSmallDevice ? 300 : 360,
   },
   stepIndicators: {
     flexDirection: 'row',

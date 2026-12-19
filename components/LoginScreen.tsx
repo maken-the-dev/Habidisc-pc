@@ -4,7 +4,7 @@ import { ActivityIndicator, Image, StyleSheet, Text, TextInput, TouchableOpacity
 import { useAppTheme } from '../contexts/ThemeContext';
 import { supabase, supabaseConfigured } from '../utils/supabase';
 
-export function LoginScreen() {
+export function LoginScreen({ onSkip }: { onSkip?: () => void }) {
   const { theme } = useAppTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -92,6 +92,11 @@ export function LoginScreen() {
             {mode === 'in' ? 'Need an account?' : 'Have an account?'}
           </Text>
         </TouchableOpacity>
+        {onSkip ? (
+          <TouchableOpacity onPress={onSkip}>
+            <Text style={[styles.switch, { color: theme.colors.textMuted }]}>Skip for now</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
     </View>
   );

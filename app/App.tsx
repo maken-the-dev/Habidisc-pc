@@ -17,6 +17,8 @@ import { LevelUpCelebration } from '../components/LevelUpCelebration';
 import { ListDayNavigator } from '../components/ListDayNavigator';
 import { ONBOARDING_KEYS, OnboardingFlow } from '../components/OnboardingFlow';
 import { SettingsView } from '../components/SettingsView';
+import { CornerDock } from '../components/CornerDock';
+import { loadProfilePhotoUri } from '../utils/profilePhoto';
 import { RoutineView } from '../components/RoutineView';
 import { StatsRadialChart } from '../components/StatsRadialChart';
 import { FlowMountains } from '../components/FlowMountains';
@@ -26,8 +28,6 @@ import { HabiCoach } from '../components/HabiCoach';
 import { TodoDraft } from '../components/TodoComposer';
 import { StatsView } from '../components/StatsViewRN';
 import { SubscriptionModal } from '../components/SubscriptionModal';
-import { LoginScreen } from '../components/LoginScreen';
-import { supabaseConfigured } from '../utils/supabase';
 import { useFinishSplash, useSplashComplete } from '../contexts/SplashCompleteContext';
 import { useAppTheme } from '../contexts/ThemeContext';
 import { ThemeBackdrop } from '../components/ThemeBackdrop';
@@ -97,8 +97,6 @@ export default function App() {
   const { compact, gutter, desktop } = useDeviceLayout();
   const { width: windowWidth } = useWindowDimensions();
   const isDesktop = desktop || windowWidth >= 900;
-  const [authReady, setAuthReady] = useState(!supabaseConfigured);
-  const [signedIn, setSignedIn] = useState(!supabaseConfigured);
   const [fontsLoaded] = useFonts({ Fraunces_600SemiBold });
   const { theme, themeId, setThemeId } = useAppTheme();
   const splashComplete = useSplashComplete();
@@ -153,6 +151,7 @@ export default function App() {
   const [onboardingComplete, setOnboardingComplete] = useState(false);
   const [, setUserName] = useState('');
   const [isCheckingOnboarding, setIsCheckingOnboarding] = useState(true);
+  const [profilePhotoUri, setProfilePhotoUri] = useState<string | null>(null);
 
   // Subscription state
   const [showSubscriptionModal, setShowSubscriptionModal] = useState(false);
@@ -230,24 +229,6 @@ export default function App() {
       setShowSubscriptionModal(false);
     }
   }, [splashComplete]);
-
-  useEffect(() => {
-    if (!supabase) {
-      setAuthReady(true);
-      setSignedIn(true);
-      return;
-    }
-    supabase.auth.getSession().then(({ data }) => {
-      setSignedIn(Boolean(data.session));
-      setAuthReady(true);
-    }).catch(() => {
-      setAuthReady(true);
-    });
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSignedIn(Boolean(session));
-    });
-    return () => data.subscription.unsubscribe();
-  }, []);
 
   // Initialize RevenueCat
   useEffect(() => {
@@ -403,6 +384,11 @@ export default function App() {
 
     checkOnboarding();
   }, []);
+
+  useEffect(() => {
+    if (!onboardingComplete) return;
+    loadProfilePhotoUri().then(setProfilePhotoUri).catch(() => {});
+  }, [onboardingComplete, showSettings]);
 
   useEffect(() => {
     if (isCheckingOnboarding) return;
@@ -1333,6 +1319,7 @@ export default function App() {
   const handleOnboardingComplete = (data: { name: string; photo?: string | null }) => {
     justFinishedOnboarding.current = true;
     setUserName(data.name);
+    if (data.photo) setProfilePhotoUri(data.photo);
     setOnboardingComplete(true);
   };
 
@@ -1418,18 +1405,6 @@ export default function App() {
     return () => subscription.remove();
   }, [routineLandscape, bottomNavPage]);
 
-  if (!authReady) {
-    return (
-      <View style={[styles.safeArea, { backgroundColor: theme.colors.bg, paddingTop: insets.top }]}>
-        <StatusBar barStyle="dark-content" backgroundColor={theme.colors.bg} />
-      </View>
-    );
-  }
-
-  if (supabaseConfigured && !signedIn) {
-    return <LoginScreen />;
-  }
-
   // Show loading or onboarding
   if (isCheckingOnboarding) {
     return (
@@ -1468,14 +1443,6 @@ export default function App() {
       {!(routineLandscape && bottomNavPage === 2) && (
       <View style={[styles.appHeader, { paddingRight: gutter }]}>
         <View style={styles.appHeaderLeft}>
-          <TouchableOpacity
-            style={[styles.menuButton, { backgroundColor: theme.colors.surfaceAlt }]}
-            onPress={() => setShowSettings(true)}
-            accessibilityLabel="Menu"
-            activeOpacity={0.7}
-          >
-            <Ionicons name="menu" size={22} color={theme.colors.text} />
-          </TouchableOpacity>
           <Text
             style={[
               styles.appHeaderTitle,
@@ -1499,6 +1466,43 @@ export default function App() {
       )}
 
       {bottomNavPage === 0 ? (
+      Platform.OS === 'web' ? (
+      <ScrollView
+        style={styles.scrollContainer}
+        contentContainerStyle={[
+          styles.flowPage,
+          styles.flowPageWeb,
+          {
+            paddingBottom: bottomNavTotalHeight + 24,
+            paddingTop: 2,
+            paddingHorizontal: gutter,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <FlowMountains bleed={gutter} />
+        <View style={styles.flowFront}>
+        <LevelProgress
+          userLevel={userProgress.level}
+          trophies={userProgress.trophies}
+          onLevelUp={handleLevelUp}
+        />
+        <TodayHabits
+          habits={habits}
+          composeRequest={composeRequest}
+          listRequest={listRequest}
+          onToggle={(habitId, date) => { toggleHabitCompletion(habitId, date); }}
+          onUpdateHabit={persistHabitUpdate}
+          onCreateTodo={assistantCreateTodo}
+          onOpenList={() => handleBottomNavChange(1)}
+          onDelete={(habitId) => { handleDeleteHabit(habitId, { type: 'all' }); }}
+        />
+        </View>
+        <View style={[styles.flowChart, styles.flowChartWeb, { minHeight: isDesktop ? 560 : 420 }]}>
+          <StatsRadialChart key={flowChartKey} habits={habits} />
+        </View>
+      </ScrollView>
+      ) : (
       <View
         style={[
           styles.flowPage,
@@ -1531,6 +1535,7 @@ export default function App() {
           <StatsRadialChart key={flowChartKey} habits={habits} />
         </View>
       </View>
+      )
       ) : bottomNavPage === 2 ? (
         <RoutineView
           bottomInset={bottomNavTotalHeight}
@@ -1782,6 +1787,15 @@ export default function App() {
         </View>
       )}
       </View>
+      {!(showSettings || showAllTrophies || selectedHabitData) && (
+        <CornerDock
+          photoUri={profilePhotoUri}
+          onSettings={() => setShowSettings(true)}
+          onProfile={() => setShowSettings(true)}
+          bottom={isDesktop ? 16 : bottomNavTotalHeight + 12}
+          left={isDesktop ? 14 : 12}
+        />
+      )}
     </View>
     </View>
   );
@@ -1891,6 +1905,13 @@ const styles = StyleSheet.create({
     minHeight: 0,
     width: '100%',
     zIndex: 1,
+  },
+  flowPageWeb: {
+    flexGrow: 1,
+  },
+  flowChartWeb: {
+    flexGrow: 0,
+    flexShrink: 0,
   },
   // List View Styles
   listPage: {
