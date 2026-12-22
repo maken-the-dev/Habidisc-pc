@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Habit } from '../types/habit';
 import { softenHabitColor } from './habitColor';
 import { isTodo, normalizeHabit } from './habitHelpers';
+import { unpackLibraryFromCloud } from './syncTombstones';
 
 export const HABIT_STORAGE_KEY = 'habit-hero-data';
 export const TEMPLATE_STORAGE_KEY = 'habit-templates';
@@ -10,6 +11,8 @@ export interface HabitTemplate {
   id: string;
   name: string;
   habits: Habit[];
+  deletedItems?: Record<string, string>;
+  deletedTemplates?: Record<string, string>;
 }
 
 export const HABIT_COLOR_SCHEME = 'soft-v1';
@@ -19,6 +22,8 @@ export interface HabitLibrary {
   templates: HabitTemplate[];
   todos?: Habit[];
   colorScheme?: string;
+  deletedItems?: Record<string, string>;
+  deletedTemplates?: Record<string, string>;
 }
 
 const normalizeList = (habits: Habit[]): Habit[] =>
@@ -120,7 +125,14 @@ export async function loadHabitLibrary(): Promise<HabitLibrary> {
         const activeId = templates.some(template => template.id === parsed.activeId)
           ? parsed.activeId
           : templates[0].id;
-        return applyColorScheme({ activeId, templates, todos, colorScheme: parsed.colorScheme });
+        return applyColorScheme(unpackLibraryFromCloud({
+          activeId,
+          templates,
+          todos,
+          colorScheme: parsed.colorScheme,
+          deletedItems: parsed.deletedItems,
+          deletedTemplates: parsed.deletedTemplates,
+        }));
       }
     }
   } catch (error) {
@@ -154,15 +166,17 @@ export async function saveHabitLibrary(library: HabitLibrary): Promise<void> {
 
 export const collectTodos = (library: HabitLibrary | null): Habit[] => {
   if (!library) return [];
-  if (library.todos) return library.todos.filter(isTodo);
   const todos: Habit[] = [];
   const seen = new Set<string>();
+  const keep = (habit: Habit) => {
+    if (!isTodo(habit) || seen.has(habit.id)) return;
+    seen.add(habit.id);
+    todos.push(habit);
+  };
+  (library.todos ?? []).forEach(keep);
   library.templates.forEach(template => {
-    template.habits.forEach(habit => {
-      if (!isTodo(habit) || seen.has(habit.id)) return;
-      seen.add(habit.id);
-      todos.push(habit);
-    });
+    if (template.id === '__habidisc_sync__') return;
+    template.habits.forEach(keep);
   });
   return todos;
 };

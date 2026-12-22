@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { normalizeHabit } from './habitHelpers';
-import type { HabitLibrary } from './habitTemplates';
+import { collectTodos, type HabitLibrary } from './habitTemplates';
 import { supabase } from './supabase';
+import { packLibraryForCloud, unpackLibraryFromCloud } from './syncTombstones';
 
 export const PAIR_KEYS = {
   SKIPPED: 'habidisc-pair-skipped',
@@ -33,6 +34,11 @@ type LinkedDeviceRow = {
 
 function rpcError(error: { message?: string } | null, fallback: string) {
   return new Error(error?.message || fallback);
+}
+
+function isMissingRpc(error: { message?: string; code?: string } | null | undefined) {
+  if (!error) return false;
+  return error.code === 'PGRST202' || /could not find the function|schema cache/i.test(error.message || '');
 }
 
 export function pairPayload(code: string) {
@@ -189,7 +195,7 @@ function libraryFromRemote(payload: {
   if (!payload) return null;
   const templates = Array.isArray(payload.templates) ? payload.templates : [];
   if (!templates.length && !(payload.todos?.length)) return null;
-  return {
+  return unpackLibraryFromCloud({
     activeId: payload.active_id || templates[0]?.id || 'main',
     colorScheme: payload.color_scheme ?? undefined,
     templates: (templates.length ? templates : [{ id: payload.active_id || 'main', name: 'My habits', habits: [] }]).map((template) => ({
@@ -197,7 +203,7 @@ function libraryFromRemote(payload: {
       habits: (template.habits ?? []).map(normalizeHabit),
     })),
     todos: Array.isArray(payload.todos) ? payload.todos.map(normalizeHabit) : [],
-  };
+  });
 }
 
 export async function pullDeviceLibrary(token: string): Promise<HabitLibrary | null> {
@@ -210,13 +216,14 @@ export async function pullDeviceLibrary(token: string): Promise<HabitLibrary | n
 
 export async function pushDeviceLibrary(token: string, library: HabitLibrary): Promise<void> {
   if (!supabase) return;
+  const packed = packLibraryForCloud(library);
   const { error } = await supabase.rpc('device_push_library', {
     p_token: token,
     p_library: {
-      activeId: library.activeId,
-      colorScheme: library.colorScheme ?? null,
-      templates: library.templates,
-      todos: library.todos ?? [],
+      activeId: packed.activeId,
+      colorScheme: packed.colorScheme ?? null,
+      templates: packed.templates,
+      todos: collectTodos(packed),
     },
   });
   if (error) throw rpcError(error, 'Could not save the linked library');
@@ -226,6 +233,7 @@ export async function listLinkedDevices(): Promise<LinkedDevice[]> {
   if (!supabase) return [];
   await ensurePhoneSession();
   const { data, error } = await supabase.rpc('list_linked_devices');
+  if (error && isMissingRpc(error)) return [];
   if (error) throw rpcError(error, 'Could not load linked devices');
   const rows = parseRpcJson(data);
   if (!Array.isArray(rows)) return [];
@@ -242,6 +250,7 @@ export async function revokeLinkedDevice(id: string): Promise<void> {
 export async function getDeviceSessionInfo(token: string): Promise<LinkedDevice | null> {
   if (!supabase) return null;
   const { data, error } = await supabase.rpc('device_session_info', { p_token: token });
+  if (error && isMissingRpc(error)) return null;
   if (error) throw rpcError(error, 'Could not load this computer');
   return deviceFromRow(parseRpcJson(data) as LinkedDeviceRow);
 }
@@ -253,6 +262,7 @@ export async function touchLinkedDevice(token: string): Promise<LinkedDevice | n
     p_device_name: browserDeviceName(),
     p_user_agent: browserUserAgent(),
   });
+  if (error && isMissingRpc(error)) return null;
   if (error) throw rpcError(error, 'Could not update this computer');
   return deviceFromRow(parseRpcJson(data) as LinkedDeviceRow);
 }

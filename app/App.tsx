@@ -42,7 +42,8 @@ import { softenHabitColor } from '../utils/habitColor';
 import { applyHomeWidgetToggles, consumeHomeWidgetToggles, publishHomeWidgets } from '../utils/homeWidgets';
 import { consumeWidgetAction, subscribeWidgetAction, WidgetAction } from '../utils/widgetLink';
 import { HABIT_COLOR_SCHEME, HabitLibrary, activeHabits, collectTodos, copyHabitsForTemplate, freshTemplateId, loadHabitLibrary, saveHabitLibrary, withActiveHabits } from '../utils/habitTemplates';
-import { libraryHasData, mergeHabitLibraries, omitDeletedTemplates, omitLibraryIds, pullCloudLibrary, pushCloudLibrary } from '../utils/cloudSync';
+import { omitDeletedTemplates, omitLibraryIds, pullCloudLibrary, pushCloudLibrary, reconcileCloudLibrary } from '../utils/cloudSync';
+import { libraryWithTombstones, stampDeletedIds } from '../utils/syncTombstones';
 import { getDeviceToken, getPairSkipped, pullDeviceLibrary, pushDeviceLibrary, setDeviceToken, setPairSkipped } from '../utils/devicePair';
 import { findHabitOverlaps, moveHabitToFreeTime, type HabitOverlap } from '../utils/habitOverlaps';
 import { hasInternet, isNetworkError } from '../utils/network';
@@ -131,7 +132,12 @@ export default function App() {
       if (!prev) return prev;
       const current = activeHabits(prev);
       const nextHabits = typeof update === 'function' ? update(current) : update;
-      return withActiveHabits(prev, nextHabits);
+      const next = withActiveHabits(prev, nextHabits);
+      const nextIds = new Set(nextHabits.map((habit) => habit.id));
+      const missing = current.filter((habit) => !nextIds.has(habit.id)).map((habit) => habit.id);
+      if (!missing.length) return next;
+      missing.forEach((id) => deletedItemIds.current.add(id));
+      return { ...next, deletedItems: stampDeletedIds(next.deletedItems, missing) };
     });
   }, []);
   const [selectedHabit, setSelectedHabit] = useState<string | null>(null);
@@ -717,28 +723,41 @@ export default function App() {
     }
     syncInFlight.current = true;
     try {
-      const remote = userId ? await pullCloudLibrary(userId) : await pullDeviceLibrary(deviceToken!);
+      const pullRemote = () => (userId ? pullCloudLibrary(userId) : pullDeviceLibrary(deviceToken!));
+      const reconcile = (local: HabitLibrary, remote: HabitLibrary | null) => {
+        const stamped = libraryWithTombstones(
+          local,
+          stampDeletedIds(local.deletedItems, deletedItemIds.current),
+          stampDeletedIds(local.deletedTemplates, deletedTemplateIds.current),
+        );
+        return omitDeletedTemplates(
+          omitLibraryIds(reconcileCloudLibrary(stamped, remote), deletedItemIds.current),
+          deletedTemplateIds.current,
+        );
+      };
+      const applyNext = (candidate: HabitLibrary, previous: HabitLibrary) => {
+        libraryRef.current = candidate;
+        if (JSON.stringify(candidate) !== JSON.stringify(previous)) {
+          applyingRemoteLibrary.current = true;
+          setLibrary(candidate);
+        }
+      };
+      const remote = await pullRemote();
       const latest = libraryRef.current ?? current;
-      let next = omitDeletedTemplates(
-        omitLibraryIds(
-          mergeHabitLibraries(latest, remote && (libraryHasData(remote) || remote.templates.length > 0) ? remote : null),
-          deletedItemIds.current,
-        ),
-        deletedTemplateIds.current,
-      );
-      libraryRef.current = next;
-      if (JSON.stringify(next) !== JSON.stringify(latest)) {
-        applyingRemoteLibrary.current = true;
-        setLibrary(next);
-      }
+      let next = reconcile(latest, remote);
+      applyNext(next, latest);
+      const remoteAgain = await pullRemote();
+      const beforePush = libraryRef.current ?? next;
+      next = reconcile(beforePush, remoteAgain);
+      applyNext(next, beforePush);
       if (userId) await pushCloudLibrary(userId, next);
       else await pushDeviceLibrary(deviceToken!, next);
       pendingCloudSync.current = false;
       const idsChanged = librarySyncKey(next) !== syncedItemIds.current;
       didAccountPull.current = true;
       syncedItemIds.current = librarySyncKey(next);
-      deletedItemIds.current.clear();
-      deletedTemplateIds.current.clear();
+      deletedItemIds.current = new Set(Object.keys(next.deletedItems ?? {}));
+      deletedTemplateIds.current = new Set(Object.keys(next.deletedTemplates ?? {}));
       if (firstPull || idsChanged) showSyncToast('Synced', 'ok');
       if (reviewOverlapsAfterSync.current) {
         reviewOverlapsAfterSync.current = false;
@@ -791,19 +810,41 @@ export default function App() {
     const nextIds = libraryIdSet(library);
     const nextTemplateIds = templateIdSet(library);
     if (knownItemIds.current && didAccountPull.current) {
+      const missingItems: string[] = [];
       knownItemIds.current.forEach((id) => {
-        if (!nextIds.has(id)) deletedItemIds.current.add(id);
+        if (!nextIds.has(id)) {
+          deletedItemIds.current.add(id);
+          missingItems.push(id);
+        }
       });
-      nextIds.forEach((id) => deletedItemIds.current.delete(id));
+      if (missingItems.length) {
+        const deletedItems = stampDeletedIds(library.deletedItems, missingItems);
+        knownItemIds.current = nextIds;
+        knownTemplateIds.current = nextTemplateIds;
+        setLibrary({ ...library, deletedItems });
+        return;
+      }
     }
     if (knownTemplateIds.current && didAccountPull.current) {
+      const missingTemplates: string[] = [];
       knownTemplateIds.current.forEach((id) => {
-        if (!nextTemplateIds.has(id)) deletedTemplateIds.current.add(id);
+        if (!nextTemplateIds.has(id)) {
+          deletedTemplateIds.current.add(id);
+          missingTemplates.push(id);
+        }
       });
-      nextTemplateIds.forEach((id) => deletedTemplateIds.current.delete(id));
+      if (missingTemplates.length) {
+        const deletedTemplates = stampDeletedIds(library.deletedTemplates, missingTemplates);
+        knownItemIds.current = nextIds;
+        knownTemplateIds.current = nextTemplateIds;
+        setLibrary({ ...library, deletedTemplates });
+        return;
+      }
     }
     knownItemIds.current = nextIds;
     knownTemplateIds.current = nextTemplateIds;
+    Object.keys(library.deletedItems ?? {}).forEach((id) => deletedItemIds.current.add(id));
+    Object.keys(library.deletedTemplates ?? {}).forEach((id) => deletedTemplateIds.current.add(id));
     if (!supabase) return;
     if (applyingRemoteLibrary.current) {
       applyingRemoteLibrary.current = false;
@@ -1229,7 +1270,14 @@ export default function App() {
       .map(template => ({ ...template, habits: template.habits.filter(habit => !isTodo(habit)) }));
     const activeId = library.activeId === id ? remaining[0].id : library.activeId;
     const active = remaining.find(template => template.id === activeId);
-    setLibrary({ ...library, activeId, templates: remaining, todos });
+    deletedTemplateIds.current.add(id);
+    setLibrary({
+      ...library,
+      activeId,
+      templates: remaining,
+      todos,
+      deletedTemplates: stampDeletedIds(library.deletedTemplates, [id]),
+    });
     if (library.activeId === id && active) {
       try {
         await rescheduleTemplate([...active.habits, ...todos]);
