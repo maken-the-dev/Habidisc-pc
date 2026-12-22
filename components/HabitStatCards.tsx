@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useDeviceLayout } from '../hooks/useDeviceLayout';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Habit } from '../types/habit';
@@ -10,9 +10,10 @@ import { useAppTheme } from '../contexts/ThemeContext';
 type TrendBadgeProps = {
   value: number;
   suffix?: string;
+  quiet?: boolean;
 };
 
-function TrendBadge({ value, suffix = '' }: TrendBadgeProps) {
+function TrendBadge({ value, suffix = '', quiet = false }: TrendBadgeProps) {
   const { theme } = useAppTheme();
   const up = value > 0;
   const down = value < 0;
@@ -23,18 +24,21 @@ function TrendBadge({ value, suffix = '' }: TrendBadgeProps) {
     <View
       style={[
         styles.badge,
-        {
+        !quiet && {
           backgroundColor: up
             ? theme.colors.primarySoft
             : down
               ? `${theme.colors.trendDown}22`
               : theme.colors.surfaceAlt,
+          paddingHorizontal: 6,
+          paddingVertical: 2,
+          borderRadius: 4,
         },
       ]}
     >
       <Ionicons
         name={up ? 'arrow-up' : down ? 'arrow-down' : 'remove'}
-        size={11}
+        size={10}
         color={color}
       />
       <Text style={[styles.badgeText, { color }]}>
@@ -50,86 +54,131 @@ type HabitStatCardsProps = {
 
 export function HabitStatCards({ habit }: HabitStatCardsProps) {
   const stats = getHabitStatTrends(habit);
-  const { compact } = useDeviceLayout();
+  const { desktop } = useDeviceLayout();
   const { theme } = useAppTheme();
-  const cards = theme.colors.statCards;
+  const useCards = Platform.OS === 'web' && desktop;
   const flameScale = useSharedValue(1);
-  const flameRotate = useSharedValue(0);
   const trophyScale = useSharedValue(1);
-  const trophyBounce = useSharedValue(0);
   const statsScale = useSharedValue(1);
-  const statsRotate = useSharedValue(0);
 
   const flameStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: flameScale.value }, { rotate: `${flameRotate.value}deg` }],
+    transform: [{ scale: flameScale.value }],
   }));
   const trophyStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: trophyScale.value }, { translateY: trophyBounce.value }],
+    transform: [{ scale: trophyScale.value }],
   }));
   const chartStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: statsScale.value }, { rotate: `${statsRotate.value}deg` }],
+    transform: [{ scale: statsScale.value }],
   }));
 
   const animateFlame = () => {
-    flameScale.value = withSequence(withTiming(1.2, { duration: 100 }), withSpring(1, { damping: 5 }));
-    flameRotate.value = withSequence(
-      withTiming(-15, { duration: 100 }),
-      withTiming(15, { duration: 100 }),
-      withTiming(-10, { duration: 100 }),
-      withTiming(10, { duration: 100 }),
-      withTiming(0, { duration: 100 })
-    );
+    flameScale.value = withSequence(withTiming(1.08, { duration: 90 }), withSpring(1, { damping: 8 }));
   };
-
   const animateTrophy = () => {
-    trophyScale.value = withSequence(withTiming(1.3, { duration: 150 }), withSpring(1, { damping: 3 }));
-    trophyBounce.value = withSequence(
-      withTiming(-10, { duration: 100 }),
-      withTiming(-20, { duration: 100 }),
-      withTiming(-10, { duration: 100 }),
-      withSpring(0, { damping: 5 })
-    );
+    trophyScale.value = withSequence(withTiming(1.08, { duration: 90 }), withSpring(1, { damping: 8 }));
+  };
+  const animateChart = () => {
+    statsScale.value = withSequence(withTiming(1.08, { duration: 90 }), withSpring(1, { damping: 8 }));
   };
 
-  const animateChart = () => {
-    statsScale.value = withSequence(withTiming(1.2, { duration: 100 }), withSpring(1, { damping: 5 }));
-    statsRotate.value = withSequence(withTiming(360, { duration: 400 }), withTiming(0, { duration: 0 }));
-  };
+  const items = [
+    {
+      key: 'streak',
+      icon: 'flame-outline' as const,
+      value: String(stats.currentStreak),
+      label: 'Current streak',
+      trend: stats.streakDelta,
+      onPress: animateFlame,
+      anim: flameStyle,
+    },
+    {
+      key: 'best',
+      icon: 'trophy-outline' as const,
+      value: String(stats.longestStreak),
+      label: 'Best streak',
+      trend: stats.bestDelta,
+      onPress: animateTrophy,
+      anim: trophyStyle,
+    },
+    {
+      key: 'rate',
+      icon: 'stats-chart-outline' as const,
+      value: `${stats.completionRate}%`,
+      label: 'Completion',
+      trend: stats.rateDelta,
+      suffix: '%',
+      onPress: animateChart,
+      anim: chartStyle,
+    },
+  ];
+
+  if (useCards) {
+    return (
+      <Animated.View entering={FadeIn.delay(120)} style={styles.cardRow}>
+        {items.map(item => (
+          <TouchableOpacity
+            key={item.key}
+            style={[
+              styles.card,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.border,
+              },
+            ]}
+            activeOpacity={0.75}
+            onPress={item.onPress}
+          >
+            <View style={styles.cardHead}>
+              <Animated.View style={item.anim}>
+                <Ionicons name={item.icon} size={14} color={theme.colors.textMuted} />
+              </Animated.View>
+              <Text style={[styles.cardLabel, { color: theme.colors.textMuted }]} numberOfLines={1}>
+                {item.label}
+              </Text>
+            </View>
+            <Text style={[styles.cardValue, { color: theme.colors.text }]} numberOfLines={1}>
+              {item.value}
+            </Text>
+            <TrendBadge value={item.trend} suffix={item.suffix} />
+          </TouchableOpacity>
+        ))}
+      </Animated.View>
+    );
+  }
 
   return (
-    <Animated.View entering={FadeIn.delay(200)} style={[styles.row, compact && { gap: 6 }]}>
-      <TouchableOpacity style={[styles.card, compact && { minHeight: 128, paddingVertical: 12 }, { backgroundColor: cards[0].bg }]} activeOpacity={0.8} onPress={animateFlame}>
-        <Animated.View style={flameStyle}>
-          <Ionicons name="flame" size={compact ? 22 : 28} color={cards[0].color} />
-        </Animated.View>
-        <Text style={[styles.value, compact && { fontSize: 22 }, { color: theme.colors.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{stats.currentStreak}</Text>
-        <Text style={[styles.label, { color: theme.colors.textMuted }]} numberOfLines={1}>Current Streak</Text>
-        <TrendBadge value={stats.streakDelta} />
-      </TouchableOpacity>
-
-      <TouchableOpacity style={[styles.card, compact && { minHeight: 128, paddingVertical: 12 }, { backgroundColor: cards[1].bg }]} activeOpacity={0.8} onPress={animateTrophy}>
-        <Animated.View style={trophyStyle}>
-          <Ionicons name="trophy" size={compact ? 22 : 28} color={cards[1].color} />
-        </Animated.View>
-        <Text style={[styles.value, compact && { fontSize: 22 }, { color: theme.colors.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{stats.longestStreak}</Text>
-        <Text style={[styles.label, { color: theme.colors.textMuted }]} numberOfLines={1}>Best Streak</Text>
-        <TrendBadge value={stats.bestDelta} />
-      </TouchableOpacity>
-
-      <TouchableOpacity style={[styles.card, compact && { minHeight: 128, paddingVertical: 12 }, { backgroundColor: cards[2].bg }]} activeOpacity={0.8} onPress={animateChart}>
-        <Animated.View style={chartStyle}>
-          <Ionicons name="stats-chart" size={compact ? 22 : 28} color={cards[2].color} />
-        </Animated.View>
-        <Text style={[styles.value, compact && { fontSize: 22 }, { color: theme.colors.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{stats.completionRate}%</Text>
-        <Text style={[styles.label, { color: theme.colors.textMuted }]} numberOfLines={1}>Completion Rate</Text>
-        <TrendBadge value={stats.rateDelta} suffix="%" />
-      </TouchableOpacity>
+    <Animated.View
+      entering={FadeIn.delay(120)}
+      style={[styles.flatRow, { borderColor: theme.colors.border }]}
+    >
+      {items.map((item, index) => (
+        <TouchableOpacity
+          key={item.key}
+          style={[
+            styles.flatItem,
+            index > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: theme.colors.border },
+          ]}
+          activeOpacity={0.7}
+          onPress={item.onPress}
+        >
+          <Animated.View style={item.anim}>
+            <Ionicons name={item.icon} size={14} color={theme.colors.textMuted} />
+          </Animated.View>
+          <Text style={[styles.flatValue, { color: theme.colors.text }]} numberOfLines={1}>
+            {item.value}
+          </Text>
+          <Text style={[styles.flatLabel, { color: theme.colors.textMuted }]} numberOfLines={1}>
+            {item.label}
+          </Text>
+          <TrendBadge value={item.trend} suffix={item.suffix} quiet />
+        </TouchableOpacity>
+      ))}
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
+  cardRow: {
     flexDirection: 'row',
     gap: 10,
     marginBottom: 16,
@@ -138,51 +187,63 @@ const styles = StyleSheet.create({
   },
   card: {
     flex: 1,
-    borderRadius: 18,
-    paddingVertical: 16,
-    paddingHorizontal: 8,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    minHeight: 88,
+  },
+  cardHead: {
+    flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 148,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
+    gap: 6,
+    marginBottom: 8,
   },
-  value: {
-    marginTop: 10,
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#111827',
+  cardLabel: {
+    fontSize: 12,
+    fontWeight: '500',
+    flex: 1,
+  },
+  cardValue: {
+    fontSize: 22,
+    fontWeight: '600',
     letterSpacing: -0.4,
+    marginBottom: 6,
   },
-  label: {
+  flatRow: {
+    flexDirection: 'row',
+    width: '100%',
+    alignSelf: 'stretch',
+    marginBottom: 18,
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  flatItem: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    gap: 2,
+  },
+  flatValue: {
     marginTop: 4,
-    marginBottom: 10,
+    fontSize: 20,
+    fontWeight: '600',
+    letterSpacing: -0.3,
+  },
+  flatLabel: {
     fontSize: 11,
     fontWeight: '500',
-    color: '#6B7280',
-    textAlign: 'center',
   },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  badgeUp: {
-    backgroundColor: '#E7F6EC',
-  },
-  badgeDown: {
-    backgroundColor: '#FEE2E2',
-  },
-  badgeFlat: {
-    backgroundColor: '#F3F4F6',
+    alignSelf: 'flex-start',
+    gap: 2,
+    marginTop: 2,
   },
   badgeText: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '500',
   },
 });

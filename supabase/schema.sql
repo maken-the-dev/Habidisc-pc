@@ -106,3 +106,5 @@ begin
     alter table public.todos add primary key (user_id, id);
   end if;
 end $$;
+
+-- Device pairing RPCs live in pair.sql. Run that file after this schema.

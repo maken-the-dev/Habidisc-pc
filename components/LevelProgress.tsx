@@ -70,6 +70,7 @@ export function LevelProgress({ userLevel, onLevelUp }: LevelProgressProps) {
   const isInitialMount = useRef(true);
   const [lastSeenLevel, setLastSeenLevel] = useState<number | null>(null);
   const flippedRef = useRef(false);
+  const flippingToFront = useRef(false);
   const levelRef = useRef(userLevel.currentLevel);
   flippedRef.current = isFlipped;
   levelRef.current = userLevel.currentLevel;
@@ -94,6 +95,7 @@ export function LevelProgress({ userLevel, onLevelUp }: LevelProgressProps) {
   const xpLabel = isMaxLevel ? 'Maximum' : `${userLevel.currentXP} / ${xpForNext} XP`;
 
   const flipToBack = useCallback(() => {
+    flippingToFront.current = false;
     flippedRef.current = true;
     setIsFlipped(true);
     Animated.spring(flipAnimation, {
@@ -105,6 +107,7 @@ export function LevelProgress({ userLevel, onLevelUp }: LevelProgressProps) {
   }, [flipAnimation]);
 
   const flipToFront = useCallback(() => {
+    flippingToFront.current = true;
     Animated.spring(flipAnimation, {
       toValue: 0,
       tension: 80,
@@ -114,6 +117,16 @@ export function LevelProgress({ userLevel, onLevelUp }: LevelProgressProps) {
       flippedRef.current = false;
       setIsFlipped(false);
     });
+  }, [flipAnimation]);
+
+  useEffect(() => {
+    const id = flipAnimation.addListener(({ value }) => {
+      if (!flippingToFront.current || value >= 0.5) return;
+      flippingToFront.current = false;
+      flippedRef.current = false;
+      setIsFlipped(false);
+    });
+    return () => flipAnimation.removeListener(id);
   }, [flipAnimation]);
 
   const showNextQuote = useCallback(() => {
@@ -201,6 +214,10 @@ export function LevelProgress({ userLevel, onLevelUp }: LevelProgressProps) {
   }, [userLevel.currentLevel, onLevelUp, lastSeenLevel]);
 
   const frontStyle = {
+    opacity: flipAnimation.interpolate({
+      inputRange: [0, 0.5, 0.5001, 1],
+      outputRange: [1, 1, 0, 0],
+    }),
     transform: [{
       rotateY: flipAnimation.interpolate({
         inputRange: [0, 1],
@@ -209,6 +226,10 @@ export function LevelProgress({ userLevel, onLevelUp }: LevelProgressProps) {
     }],
   };
   const backStyle = {
+    opacity: flipAnimation.interpolate({
+      inputRange: [0, 0.4999, 0.5, 1],
+      outputRange: [0, 0, 1, 1],
+    }),
     transform: [{
       rotateY: flipAnimation.interpolate({
         inputRange: [0, 1],
@@ -219,7 +240,7 @@ export function LevelProgress({ userLevel, onLevelUp }: LevelProgressProps) {
 
   return (
     <View style={styles.wrap} {...panResponder.panHandlers}>
-      <View style={[styles.stage, { height: cardHeight, backgroundColor: wash, borderColor: wash }]}>
+      <View style={[styles.stage, { height: cardHeight, backgroundColor: wash, borderColor: wash, transformStyle: 'preserve-3d' }]}>
         <Animated.View
           style={[styles.face, frontStyle, { backgroundColor: wash, zIndex: isFlipped ? 1 : 2 }]}
           pointerEvents={isFlipped ? 'none' : 'auto'}
@@ -317,6 +338,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: 1,
     overflow: 'hidden',
+    transformStyle: 'preserve-3d',
   },
   face: {
     position: 'absolute',

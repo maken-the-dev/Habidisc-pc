@@ -61,11 +61,15 @@ export function ListTimeline({
   const bounds = useMemo(() => {
     const map = new Map<string, { minStart: number; maxEnd: number }>();
     timed.forEach((habit, index) => {
+      const start = getHabitStartMinutes(habit, dayOfWeek);
+      const end = getHabitEndMinutes(habit, dayOfWeek);
       const prev = timed[index - 1];
       const next = timed[index + 1];
+      const prevEnd = prev ? getHabitEndMinutes(prev, dayOfWeek) : 0;
+      const nextStart = next ? getHabitStartMinutes(next, dayOfWeek) : 23 * 60 + 59;
       map.set(habit.id, {
-        minStart: prev ? getHabitEndMinutes(prev, dayOfWeek) : 0,
-        maxEnd: next ? getHabitStartMinutes(next, dayOfWeek) : 23 * 60 + 59,
+        minStart: prev && prevEnd <= start ? prevEnd : 0,
+        maxEnd: next && nextStart >= end ? nextStart : 23 * 60 + 59,
       });
     });
     return map;
@@ -75,7 +79,7 @@ export function ListTimeline({
   const dayEnd = 23 * 60 + 59;
   const nowLabel = minutesToTimeString(nowMinutes);
   const firstStart = timed.length > 0 ? getHabitStartMinutes(timed[0], dayOfWeek) : dayEnd;
-  const lastEnd = timed.length > 0 ? getHabitEndMinutes(timed[timed.length - 1], dayOfWeek) : 0;
+  const lastEnd = timed.reduce((latest, habit) => Math.max(latest, getHabitEndMinutes(habit, dayOfWeek)), 0);
 
   const freeGap = (key: string, showNow: boolean, startMin: number, endMin: number, grow = false) => (
     <Pressable
@@ -126,9 +130,12 @@ export function ListTimeline({
         const end = getHabitEndMinutes(habit, dayOfWeek);
         const prev = index > 0 ? timed[index - 1] : undefined;
         const next = index < timed.length - 1 ? timed[index + 1] : undefined;
-        const joinedAbove = !!prev && getHabitEndMinutes(prev, dayOfWeek) === start;
-        const joinedBelow = !!next && end === getHabitStartMinutes(next, dayOfWeek);
-        const nowInGap = isToday && !!prev && !joinedAbove && nowMinutes >= getHabitEndMinutes(prev, dayOfWeek) && nowMinutes < start;
+        const prevEnd = prev ? getHabitEndMinutes(prev, dayOfWeek) : 0;
+        const nextStart = next ? getHabitStartMinutes(next, dayOfWeek) : dayEnd;
+        const overlapsAbove = !!prev && start < prevEnd;
+        const joinedAbove = !!prev && prevEnd === start;
+        const joinedBelow = !!next && end === nextStart;
+        const nowInGap = isToday && !!prev && !joinedAbove && !overlapsAbove && nowMinutes >= prevEnd && nowMinutes < start;
         const nowInCard = isToday && nowMinutes >= start && nowMinutes < end;
         const nowCardTop = end > start ? ((nowMinutes - start) / (end - start)) * 76 : 0;
         const hideStart = !!dragEdge && (
@@ -142,7 +149,7 @@ export function ListTimeline({
         const selected = selectedId === habit.id;
         return (
           <React.Fragment key={habit.id}>
-            {prev && !joinedAbove && freeGap(`gap-${habit.id}`, nowInGap, getHabitEndMinutes(prev, dayOfWeek), start)}
+            {prev && !joinedAbove && !overlapsAbove && freeGap(`gap-${habit.id}`, nowInGap, prevEnd, start)}
             <View style={[selected ? styles.selectedHabit : undefined, editId === habit.id && styles.heldItem]}>
             <View style={styles.itemWrap}>
               {nowInCard && (

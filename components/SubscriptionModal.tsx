@@ -19,7 +19,6 @@ import Purchases from 'react-native-purchases';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Path, Stop, LinearGradient as SvgLinearGradient } from 'react-native-svg';
 import { useAppTheme } from '../contexts/ThemeContext';
-import { coachFeatureLabel } from '../utils/assistant';
 
 interface SubscriptionModalProps {
   visible: boolean;
@@ -336,14 +335,6 @@ function PlanCard({
         </Text>
 
         <ScrollView style={styles.features} contentContainerStyle={styles.featureList} showsVerticalScrollIndicator={false}>
-          <View style={styles.featureRow}>
-            <View style={styles.markOn}>
-              <Ionicons name="checkmark" size={13} color="#FFFFFF" />
-            </View>
-            <Text style={[styles.featureText, { color: ink }]} numberOfLines={2}>
-              {coachFeatureLabel(id)}
-            </Text>
-          </View>
           {FEATURES.map((feature) => {
             const included = id === 'free' ? feature.free : true;
             return (
@@ -492,16 +483,6 @@ function ProActive({ onClose }: { onClose: () => void }) {
             </Text>
 
             <ScrollView style={styles.features} contentContainerStyle={styles.featureList} showsVerticalScrollIndicator={false}>
-              <View style={styles.featureRow}>
-                <View style={styles.markOn}>
-                  <Ionicons name="checkmark" size={13} color="#FFFFFF" />
-                </View>
-                <Text style={[styles.featureText, { color: ink }]} numberOfLines={2}>
-                  {planLabel.toLowerCase().includes('year')
-                    ? coachFeatureLabel('yearly')
-                    : coachFeatureLabel('monthly')}
-                </Text>
-              </View>
               {FEATURES.map((feature) => (
                 <View key={feature.label} style={styles.featureRow}>
                   <View style={styles.markOn}>

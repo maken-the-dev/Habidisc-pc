@@ -94,6 +94,51 @@ function freeRanges(events: { startMinutes: number; endMinutes: number }[]) {
   return gaps;
 }
 
+function FreeGapSlot({
+  top,
+  height,
+  muted,
+  border,
+  onPress,
+}: {
+  top: number;
+  height: number;
+  muted: string;
+  border: string;
+  onPress: () => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const web = Platform.OS === 'web';
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityLabel="Create new habit"
+      onHoverIn={web ? () => setHovered(true) : undefined}
+      onHoverOut={web ? () => setHovered(false) : undefined}
+      style={[
+        styles.freeBox,
+        { top, height },
+        web && hovered && styles.freeBoxHover,
+        web && hovered && {
+          backgroundColor: `${muted}22`,
+          borderColor: border,
+        },
+        web ? ({ cursor: 'pointer' } as ViewStyle) : null,
+      ]}
+    >
+      {web && hovered ? (
+        height >= 28 ? (
+          <Text style={[styles.freeBoxHint, { color: muted }]} numberOfLines={1}>
+            Create new habit
+          </Text>
+        ) : null
+      ) : (
+        <RoutineDashes color={muted} />
+      )}
+    </Pressable>
+  );
+}
+
 function RoutineDashes({ color }: { color: string }) {
   const across = Array.from({ length: 28 }, (_, index) => index);
   return (
@@ -187,11 +232,12 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
   onToggleComplete,
 }, _ref) {
   const { theme } = useAppTheme();
-  const { width: windowWidth, timeColWidth, compact } = useDeviceLayout();
+  const { width: windowWidth, timeColWidth, compact, desktop } = useDeviceLayout();
   const [weekStart, setWeekStart] = useState(() => startOfWeekMonday(new Date()));
   const [events, setEvents] = useState<HabitBlock[]>(() => blocksFromHabits(habits));
   const nowMinutes = useNowMinutes();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [heldHabit, setHeldHabit] = useState<Habit | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -734,17 +780,18 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
                       const gapHeight = minutesToY(gap.end, hourBands) - gapTop;
                       if (gapHeight < 8) return null;
                       return (
-                        <Pressable
+                        <FreeGapSlot
                           key={`free-${gap.start}`}
+                          top={gapTop}
+                          height={gapHeight}
+                          muted={theme.colors.textMuted}
+                          border={theme.colors.border}
                           onPress={() => {
                             if (gap.end - gap.start >= 5) {
                               onCreateInGap?.(gap.start, gap.end, routineWeekdayToJsDay(weekday));
                             }
                           }}
-                          style={[styles.freeBox, { top: gapTop, height: gapHeight }]}
-                        >
-                          <RoutineDashes color={theme.colors.textMuted} />
-                        </Pressable>
+                        />
                       );
                     })}
                     {dayEvents.map(event => {
@@ -758,7 +805,15 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
                         minutesToY(event.endMinutes, hourBands) - minutesToY(event.startMinutes, hourBands) - 2
                       );
                       const selected = selectedId === event.id;
+                      const hovered = desktop && hoveredId === event.id;
                       const isDragging = dragging && selectedId === event.id;
+                      const resizingThis = resizeLive?.id === event.id;
+                      const showStartGrip = desktop
+                        ? (hovered || (resizingThis && resizeLive?.edge === 'start'))
+                        : selected;
+                      const showEndGrip = desktop
+                        ? (hovered || (resizingThis && resizeLive?.edge === 'end'))
+                        : selected;
                       const iconValid = typeof block.icon === 'string' && !block.icon.match(/[\u{1F300}-\u{1F9FF}]/u);
                       const iconName = (iconValid ? block.icon : 'star') as keyof typeof Ionicons.glyphMap;
                       const hasLocation = !!event.location?.trim();
@@ -769,6 +824,7 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
                         <DraggableEventBlock
                           key={event.id}
                           eventId={event.id}
+                          label={`${event.title} ${WEEKDAY_LABELS[weekday]}`}
                           onPress={(x, y) => {
                             const mark = height < 36 ? 24 : 28;
                             if (x >= width - 2 - mark && y <= mark) {
@@ -777,6 +833,10 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
                             }
                             setSelectedId(current => current === event.id ? null : event.id);
                           }}
+                          immediateDrag={desktop}
+                          onHoverChange={desktop ? (next) => {
+                            setHoveredId(current => (next ? event.id : current === event.id ? null : current));
+                          } : undefined}
                           onDragStart={beginDrag}
                           onDragMove={moveDrag}
                           onDragEnd={() => {
@@ -797,11 +857,13 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
                               height,
                               backgroundColor: done ? event.color : `${event.color}24`,
                               borderColor: event.color,
-                              zIndex: isDragging ? 20 : selected ? 4 : 1,
+                              zIndex: isDragging ? 20 : selected || hovered ? 4 : 1,
+                              ...(Platform.OS === 'web' ? { cursor: 'pointer' } as ViewStyle : {}),
+                              ...(hovered ? { backgroundColor: done ? event.color : `${event.color}33` } : {}),
                             },
                           ]}
                         >
-                          {selected && (
+                          {showStartGrip && (
                             <ResizeGrip
                               edge="start"
                               color={event.color}
@@ -819,11 +881,12 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
                           </View>
                           <View style={styles.eventBody}>
                             <View style={[styles.eventHead, styles.eventHeadMark]}>
-                              <View style={[styles.iconBadge, { backgroundColor: done ? '#ffffff' : event.color, borderColor: done ? event.color : theme.colors.surface }]}>
-                                <Ionicons name={iconName} size={11} color={done ? event.color : '#ffffff'} />
+                              {desktop && <NotionDragHandle color={ink} dragging={isDragging} />}
+                              <View style={[styles.iconBadge, Platform.OS === 'web' && styles.iconBadgeWeb, { backgroundColor: done ? '#ffffff' : event.color, borderColor: done ? event.color : theme.colors.surface }]}>
+                                <Ionicons name={iconName} size={Platform.OS === 'web' ? 14 : 11} color={done ? event.color : '#ffffff'} />
                               </View>
                               <Text
-                                style={[styles.eventTitle, { color: ink }]}
+                                style={[styles.eventTitle, Platform.OS === 'web' && styles.eventTitleWeb, { color: ink }]}
                                 numberOfLines={height < 40 ? 1 : 2}
                               >
                                 {event.title}
@@ -831,8 +894,8 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
                             </View>
                             {hasLocation && height >= 36 && (
                               <View style={styles.metaRow}>
-                                <Ionicons name="location" size={11} color={ink} />
-                                <Text style={[styles.eventLoc, styles.metaText, { color: ink }]} numberOfLines={1}>
+                                <Ionicons name="location" size={Platform.OS === 'web' ? 13 : 11} color={ink} />
+                                <Text style={[styles.eventLoc, Platform.OS === 'web' && styles.eventLocWeb, styles.metaText, { color: ink }]} numberOfLines={1}>
                                   {event.location}
                                 </Text>
                               </View>
@@ -851,7 +914,7 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
                               </Text>
                             )}
                           </View>
-                          {selected && (
+                          {showEndGrip && (
                             <ResizeGrip
                               edge="end"
                               color={event.color}
@@ -937,6 +1000,30 @@ RoutineView.displayName = 'RoutineView';
 
 const CardMoveGesture = createContext<ReturnType<typeof Gesture.Pan> | null>(null);
 
+function NotionDragHandle({ color, dragging = false }: { color: string; dragging?: boolean }) {
+  const moveGesture = useContext(CardMoveGesture);
+  const handle = (
+    <View
+      collapsable={false}
+      style={[
+        styles.notionHandleHit,
+        Platform.OS === 'web' ? ({ cursor: dragging ? 'grabbing' : 'grab' } as ViewStyle) : null,
+      ]}
+    >
+      <View style={styles.notionHandle}>
+        {[0, 1, 2].map(row => (
+          <View key={row} style={styles.notionHandleRow}>
+            <View style={[styles.notionDot, { backgroundColor: color }]} />
+            <View style={[styles.notionDot, { backgroundColor: color }]} />
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+  if (!moveGesture) return handle;
+  return <GestureDetector gesture={moveGesture}>{handle}</GestureDetector>;
+}
+
 function ResizeGrip({
   edge,
   color,
@@ -980,7 +1067,13 @@ function ResizeGrip({
 
   return (
     <GestureDetector gesture={gesture}>
-      <View style={[styles.grip, edge === 'start' ? styles.gripTop : styles.gripBottom]}>
+      <View
+        style={[
+          styles.grip,
+          edge === 'start' ? styles.gripTop : styles.gripBottom,
+          Platform.OS === 'web' ? ({ cursor: 'ns-resize' } as ViewStyle) : null,
+        ]}
+      >
         <View style={[styles.gripBar, { backgroundColor: color }]} />
       </View>
     </GestureDetector>
@@ -989,6 +1082,7 @@ function ResizeGrip({
 
 function DraggableEventBlock({
   eventId,
+  label,
   style,
   children,
   onPress,
@@ -996,8 +1090,11 @@ function DraggableEventBlock({
   onDragStart,
   onDragMove,
   onDragEnd,
+  onHoverChange,
+  immediateDrag = false,
 }: {
   eventId: string;
+  label?: string;
   style: StyleProp<ViewStyle>;
   children: React.ReactNode;
   onPress: (x: number, y: number) => void;
@@ -1005,24 +1102,40 @@ function DraggableEventBlock({
   onDragStart: (id: string) => void;
   onDragMove: (dx: number, dy: number) => void;
   onDragEnd: () => void;
+  onHoverChange?: (hovered: boolean) => void;
+  immediateDrag?: boolean;
 }) {
   const onPressRef = useRef(onPress);
   const onLongPressRef = useRef(onLongPress);
   const onDragStartRef = useRef(onDragStart);
   const onDragMoveRef = useRef(onDragMove);
   const onDragEndRef = useRef(onDragEnd);
+  const onHoverChangeRef = useRef(onHoverChange);
+  const draggedRef = useRef(false);
   onPressRef.current = onPress;
   onLongPressRef.current = onLongPress;
   onDragStartRef.current = onDragStart;
   onDragMoveRef.current = onDragMove;
   onDragEndRef.current = onDragEnd;
+  onHoverChangeRef.current = onHoverChange;
 
   const gesture = useMemo(() => {
-    const handlePress = (x: number, y: number) => onPressRef.current(x, y);
+    const handlePress = (x: number, y: number) => {
+      if (draggedRef.current) return;
+      onPressRef.current(x, y);
+    };
     const handleLongPress = () => onLongPressRef.current?.();
-    const handleStart = () => onDragStartRef.current(eventId);
+    const handleStart = () => {
+      draggedRef.current = true;
+      onDragStartRef.current(eventId);
+    };
     const handleMove = (dx: number, dy: number) => onDragMoveRef.current(dx, dy);
-    const handleEnd = () => onDragEndRef.current();
+    const handleEnd = () => {
+      onDragEndRef.current();
+      requestAnimationFrame(() => {
+        draggedRef.current = false;
+      });
+    };
 
     const tap = Gesture.Tap()
       .maxDuration(200)
@@ -1035,9 +1148,8 @@ function DraggableEventBlock({
       .onStart(() => {
         runOnJS(handleLongPress)();
       });
-    const pan = Gesture.Pan()
-      .activateAfterLongPress(250)
-      .minDistance(12)
+    let pan = Gesture.Pan()
+      .minDistance(immediateDrag ? 3 : 12)
       .maxPointers(1)
       .onStart(() => {
         runOnJS(handleStart)();
@@ -1048,13 +1160,26 @@ function DraggableEventBlock({
       .onFinalize(() => {
         runOnJS(handleEnd)();
       });
-    return { exclusive: Gesture.Race(tap, longPress, pan), pan };
-  }, [eventId]);
+    if (immediateDrag) pan = pan.activeOffsetX([-4, 4]).activeOffsetY([-4, 4]);
+    else pan = pan.activateAfterLongPress(250);
+    return {
+      exclusive: immediateDrag ? Gesture.Exclusive(longPress, tap) : Gesture.Race(tap, longPress, pan),
+      pan,
+    };
+  }, [eventId, immediateDrag]);
 
   return (
     <CardMoveGesture.Provider value={gesture.pan}>
     <GestureDetector gesture={gesture.exclusive}>
-      <View collapsable={false} style={style}>
+      <View
+        collapsable={false}
+        style={style}
+        accessibilityLabel={label}
+        {...(Platform.OS === 'web' ? {
+          onMouseEnter: () => onHoverChangeRef.current?.(true),
+          onMouseLeave: () => onHoverChangeRef.current?.(false),
+        } : {})}
+      >
         {children}
       </View>
     </GestureDetector>
@@ -1311,6 +1436,20 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     zIndex: 0,
   },
+  freeBoxHover: {
+    left: 6,
+    right: 6,
+    borderWidth: 1,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ scale: 0.98 }],
+  },
+  freeBoxHint: {
+    fontSize: 12,
+    fontWeight: '600',
+    opacity: 0.85,
+  },
   dashRow: {
     position: 'absolute',
     left: 0,
@@ -1363,6 +1502,34 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
   },
+  notionHandleHit: {
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+    marginVertical: -4,
+    marginLeft: -4,
+    marginRight: -2,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+    zIndex: 5,
+  },
+  notionHandle: {
+    width: 10,
+    height: 14,
+    justifyContent: 'space-between',
+    marginRight: 1,
+    opacity: 0.7,
+    flexShrink: 0,
+  },
+  notionHandleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  notionDot: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+  },
   eventBody: {
     flex: 1,
     width: '100%',
@@ -1376,6 +1543,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1.5,
     flexShrink: 0,
+  },
+  iconBadgeWeb: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
   },
   metaRow: {
     flexDirection: 'row',
@@ -1429,6 +1601,10 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     textAlign: 'left',
   },
+  eventTitleWeb: {
+    fontSize: 14,
+    lineHeight: 18,
+  },
   eventTitleDay: {
     fontSize: 16,
     lineHeight: 20,
@@ -1448,6 +1624,10 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     textAlign: 'left',
     opacity: 0.8,
+  },
+  eventLocWeb: {
+    fontSize: 12,
+    lineHeight: 16,
   },
   nowLine: {
     position: 'absolute',

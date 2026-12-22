@@ -1,6 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { ScrollView as ChipScroll } from 'react-native-gesture-handler';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { getDateString, parseLocalDateString } from '../utils/habitHelpers';
@@ -102,23 +102,34 @@ export function TodoComposer({
 
   return (
     <Animated.View entering={FadeIn.duration(220)} style={[styles.card, tight && styles.cardTight]}>
-      <Pressable
-        style={styles.done}
-        onPress={finish}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel={ready ? 'Add to-do' : 'Close'}
-      >
-        <Ionicons name="checkmark" size={22} color={ready ? '#1A1A1A' : '#C4BEB2'} />
-      </Pressable>
-      <TextInput
-        value={name}
-        onChangeText={setName}
-        placeholder="New to-do"
-        placeholderTextColor="#A39E94"
-        style={[styles.input, tight && styles.inputTight]}
-        autoFocus
-      />
+      <View style={styles.body}>
+        <View style={styles.head}>
+          <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel">
+            <Text style={styles.cancel}>Cancel</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.saveBadge, ready ? styles.saveBadgeOn : styles.saveBadgeOff]}
+            onPress={finish}
+            disabled={!ready}
+            accessibilityRole="button"
+            accessibilityLabel="Save"
+          >
+            <Text style={[styles.saveText, ready ? styles.saveTextOn : styles.saveTextOff]}>Save</Text>
+          </Pressable>
+        </View>
+        <TextInput
+          value={name}
+          onChangeText={setName}
+          placeholder="To-do name"
+          placeholderTextColor="#8A847A"
+          style={[styles.input, tight && styles.inputTight]}
+          autoFocus
+          multiline
+          textAlignVertical="top"
+          blurOnSubmit={false}
+          scrollEnabled
+        />
+      </View>
       {datesOpen ? (
         <View style={styles.dateRow}>
           <ChipScroll
@@ -189,37 +200,78 @@ export function TodoComposer({
 const styles = StyleSheet.create({
   card: {
     flex: 1,
-    backgroundColor: '#FBF6E8',
+    backgroundColor: '#FFFEF8',
     borderRadius: 16,
     paddingHorizontal: 16,
     paddingTop: 14,
-    paddingBottom: 12,
+    paddingBottom: 14,
     justifyContent: 'space-between',
   },
   cardTight: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingTop: 12,
   },
-  done: {
-    position: 'absolute',
-    top: 10,
-    right: 12,
-    width: 32,
-    height: 32,
+  body: {
+    flexGrow: 1,
+    minHeight: 0,
+  },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 32,
+    marginBottom: 12,
+  },
+  cancel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#5C6B60',
+  },
+  saveBadge: {
+    minWidth: 58,
+    height: 28,
+    paddingHorizontal: 12,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 2,
+  },
+  saveBadgeOn: {
+    backgroundColor: '#2D6A4F',
+  },
+  saveBadgeOff: {
+    backgroundColor: '#E8F2E9',
+  },
+  saveText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  saveTextOn: {
+    color: '#FFFEF8',
+  },
+  saveTextOff: {
+    color: '#8A9A8E',
   },
   input: {
-    fontSize: 26,
+    minWidth: 0,
+    minHeight: 72,
+    maxHeight: 140,
+    fontSize: 15,
+    lineHeight: 22,
     fontWeight: '500',
-    color: '#6E6A62',
-    paddingVertical: 4,
-    paddingRight: 36,
-    userSelect: 'text',
+    color: '#1B4332',
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    ...(Platform.OS === 'web'
+      ? ({
+          outlineStyle: 'none',
+          outlineWidth: 0,
+          resize: 'none',
+          userSelect: 'text',
+        } as object)
+      : { userSelect: 'text' }),
   },
   inputTight: {
-    fontSize: 22,
+    fontSize: 15,
   },
   dateRow: {
     width: '100%',

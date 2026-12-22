@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useAppTheme } from '../contexts/ThemeContext';
 import { useDeviceLayout } from '../hooks/useDeviceLayout';
@@ -164,15 +163,13 @@ function pulse(kind: 'hold' | 'press' | 'delete') {
 
 function SwipeTodoRow({
   revealed,
-  onReveal,
-  onDismiss,
   onEdit,
   onDelete,
   children,
 }: {
   revealed: boolean;
-  onReveal: () => void;
-  onDismiss: () => void;
+  onReveal?: () => void;
+  onDismiss?: () => void;
   onEdit: () => void;
   onDelete: () => void;
   children: React.ReactNode;
@@ -180,43 +177,14 @@ function SwipeTodoRow({
   const edit = useSharedValue(0);
   const leaving = useSharedValue(0);
   const rowHeight = useSharedValue(0);
-  const revealedRef = useRef(revealed);
-  const onRevealRef = useRef(onReveal);
-  const onDismissRef = useRef(onDismiss);
   const onEditRef = useRef(onEdit);
   const onDeleteRef = useRef(onDelete);
-  revealedRef.current = revealed;
-  onRevealRef.current = onReveal;
-  onDismissRef.current = onDismiss;
   onEditRef.current = onEdit;
   onDeleteRef.current = onDelete;
 
   useEffect(() => {
     edit.value = withTiming(revealed ? 1 : 0, { duration: 220 });
   }, [edit, revealed]);
-
-  const gesture = useMemo(() => {
-    const hold = Gesture.LongPress()
-      .minDuration(600)
-      .maxDistance(28)
-      .onStart(() => {
-        runOnJS(commitHold)();
-      });
-    const tap = Gesture.Tap()
-      .maxDuration(250)
-      .onEnd(() => {
-        runOnJS(dismissHold)();
-      });
-    return Gesture.Exclusive(hold, tap);
-
-    function commitHold() {
-      pulse('hold');
-      onRevealRef.current();
-    }
-    function dismissHold() {
-      if (revealedRef.current) onDismissRef.current();
-    }
-  }, []);
 
   const shrink = useAnimatedStyle(() => ({ marginRight: edit.value * 76 }));
   const editFade = useAnimatedStyle(() => ({ opacity: edit.value }));
@@ -258,9 +226,7 @@ function SwipeTodoRow({
             </Pressable>
           </Animated.View>
         </View>
-        <GestureDetector gesture={gesture}>
-          <Animated.View style={shrink}>{children}</Animated.View>
-        </GestureDetector>
+        <Animated.View style={shrink}>{children}</Animated.View>
       </View>
     </Animated.View>
   );
@@ -384,6 +350,9 @@ function TodoListBody({
           >
             <Animated.View entering={FadeIn.duration(180)} style={[styles.todo, expanded && styles.todoExpanded, { backgroundColor: wash }]}>
               <View style={[styles.accent, { backgroundColor: bar }]} />
+              <Pressable onPress={() => onToggle(habit)} hitSlop={8} accessibilityLabel={`Complete ${habit.name}`}>
+                <View style={[styles.ring, { borderColor: bar }]} />
+              </Pressable>
               <View style={styles.todoCopy}>
                 <Text style={[styles.todoName, { color: theme.colors.text }]} numberOfLines={nameLines}>{habit.name}</Text>
                 {note ? <Text style={styles.todoSub} numberOfLines={expanded ? 2 : 1}>{note}</Text> : null}
@@ -393,8 +362,18 @@ function TodoListBody({
                   <Ionicons name="flag" size={15} color="#D4534E" />
                 </Pressable>
               ) : null}
-              <Pressable onPress={() => onToggle(habit)} hitSlop={8} accessibilityLabel={`Complete ${habit.name}`}>
-                <View style={[styles.ring, { borderColor: bar }]} />
+              <Pressable
+                onPress={() => {
+                  pulse('press');
+                  if (editId === habit.id) setEditId(null);
+                  else setEditId(habit.id);
+                }}
+                hitSlop={8}
+                style={styles.menuHit}
+                accessibilityRole="button"
+                accessibilityLabel={`More actions for ${habit.name}`}
+              >
+                <Ionicons name="ellipsis-vertical" size={16} color={theme.colors.textMuted} />
               </Pressable>
             </Animated.View>
           </SwipeTodoRow>
@@ -424,16 +403,29 @@ function TodoListBody({
         >
           <Animated.View entering={FadeIn.duration(180)} style={[styles.todo, styles.todoDone, expanded && styles.todoExpanded]}>
             <View style={[styles.accent, styles.accentDone]} />
+            <Pressable onPress={() => onToggle(habit)} hitSlop={8} accessibilityLabel={`Mark ${habit.name} not done`}>
+              <View style={styles.ringFilled}>
+                <Ionicons name="checkmark" size={13} color="#FFFcf8" />
+              </View>
+            </Pressable>
             <View style={styles.todoCopy}>
               <Text style={[styles.todoName, styles.todoNameDone]} numberOfLines={nameLines}>{habit.name}</Text>
               {rowNote(habit, today, false, true) ? (
                 <Text style={styles.todoSub} numberOfLines={expanded ? 2 : 1}>{rowNote(habit, today, false, true)}</Text>
               ) : null}
             </View>
-            <Pressable onPress={() => onToggle(habit)} hitSlop={8} accessibilityLabel={`Mark ${habit.name} not done`}>
-              <View style={styles.ringFilled}>
-                <Ionicons name="checkmark" size={13} color="#FFFcf8" />
-              </View>
+            <Pressable
+              onPress={() => {
+                pulse('press');
+                if (editId === habit.id) setEditId(null);
+                else setEditId(habit.id);
+              }}
+              hitSlop={8}
+              style={styles.menuHit}
+              accessibilityRole="button"
+              accessibilityLabel={`More actions for ${habit.name}`}
+            >
+              <Ionicons name="ellipsis-vertical" size={16} color="#8A847A" />
             </Pressable>
           </Animated.View>
         </SwipeTodoRow>
@@ -537,7 +529,7 @@ export function TodayHabits({ habits, onToggle, onUpdateHabit, onCreateTodo, onD
     <View style={fill ? styles.fill : undefined}>
       <View style={[styles.shadow, fill && styles.fill, { backgroundColor: theme.colors.surface }]}>
       <View style={[styles.frame, fill ? styles.fillFrame : { height: cardHeight }]}>
-              <View style={[styles.listCard, composerOpen && styles.listCardCompose, { backgroundColor: composerOpen ? '#FBF6E8' : theme.colors.surface }]}>
+              <View style={[styles.listCard, composerOpen && styles.listCardCompose, { backgroundColor: composerOpen ? '#FFFEF8' : theme.colors.surface }]}>
                 {composerOpen ? (
                   <TodoComposer
                     seed={editingHabit ? draftFromHabit(editingHabit) : null}
@@ -777,9 +769,15 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     minHeight: 40,
     paddingVertical: 5,
-    paddingRight: 8,
+    paddingRight: 4,
     paddingLeft: 10,
     overflow: 'hidden',
+  },
+  menuHit: {
+    width: 24,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   swipeRoot: {
     overflow: 'hidden',

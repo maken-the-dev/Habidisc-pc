@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useAppTheme } from '../contexts/ThemeContext';
+import { useDeviceLayout } from '../hooks/useDeviceLayout';
 import { Habit } from '../types/habit';
 import {
   getDateString,
@@ -9,11 +10,15 @@ import {
 } from '../utils/habitHelpers';
 
 const MONTH_LABELS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+const MONTH_LABELS_SHORT = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
-
-const DAY_GAP = 1;
+const WEEKDAY_DOTS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const DAY_GAP = 2;
 
 interface HabitYearCalendarProps {
   habit: Habit;
@@ -54,17 +59,28 @@ function MiniMonthGrid({
   year,
   month,
   todayStr,
+  showWeekdays,
 }: {
   habit: Habit;
   year: number;
   month: number;
   todayStr: string;
+  showWeekdays: boolean;
 }) {
   const { theme } = useAppTheme();
   const weeks = useMemo(() => buildMonthWeeks(year, month), [year, month]);
 
   return (
     <View style={styles.miniMonthGrid}>
+      {showWeekdays ? (
+        <View style={styles.miniWeekRow}>
+          {WEEKDAY_DOTS.map((label, index) => (
+            <View key={`${month}-h-${index}`} style={styles.miniDaySlot}>
+              <Text style={[styles.miniWeekday, { color: theme.colors.textMuted }]}>{label}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {weeks.map((week, weekIndex) => (
         <View key={`${month}-w${weekIndex}`} style={styles.miniWeekRow}>
           {week.map((dateStr, dayIndex) => {
@@ -103,16 +119,34 @@ function MiniMonthGrid({
 
 export function HabitYearCalendar({ habit, year = new Date().getFullYear() }: HabitYearCalendarProps) {
   const { theme } = useAppTheme();
+  const { width, compact } = useDeviceLayout();
+  const wide = width >= 900;
   const todayStr = getDateString(new Date());
+  const columns = wide ? 4 : compact ? 2 : 3;
+  const labels = wide ? MONTH_LABELS : MONTH_LABELS_SHORT;
+  const monthWidth = `${100 / columns - 1.6}%` as `${number}%`;
 
   return (
-    <View style={styles.yearGrid}>
-      {MONTH_LABELS.map((label, month) => (
-        <View key={label} style={styles.monthBlock}>
-          <Text style={[styles.monthLabel, { color: theme.colors.textMuted }]} numberOfLines={1}>
+    <View style={[styles.yearGrid, { rowGap: wide ? 18 : 12 }]}>
+      {labels.map((label, month) => (
+        <View key={label} style={[styles.monthBlock, { width: monthWidth }]}>
+          <Text
+            style={[
+              styles.monthLabel,
+              wide && styles.monthLabelWide,
+              { color: theme.colors.textMuted },
+            ]}
+            numberOfLines={1}
+          >
             {label}
           </Text>
-          <MiniMonthGrid habit={habit} year={year} month={month} todayStr={todayStr} />
+          <MiniMonthGrid
+            habit={habit}
+            year={year}
+            month={month}
+            todayStr={todayStr}
+            showWeekdays={wide || !compact}
+          />
         </View>
       ))}
     </View>
@@ -125,18 +159,19 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     width: '100%',
     justifyContent: 'space-between',
-    rowGap: 10,
   },
   monthBlock: {
-    width: '32%',
     minWidth: 0,
   },
   monthLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#6b7280',
-    marginBottom: 4,
-    textAlign: 'center',
+    fontSize: 11,
+    fontWeight: '600',
+    marginBottom: 6,
+    textAlign: 'left',
+  },
+  monthLabelWide: {
+    fontSize: 12,
+    marginBottom: 8,
   },
   miniMonthGrid: {
     width: '100%',
@@ -151,23 +186,17 @@ const styles = StyleSheet.create({
     flex: 1,
     aspectRatio: 1,
     minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  miniWeekday: {
+    fontSize: 8,
+    fontWeight: '500',
+    textAlign: 'center',
   },
   miniDay: {
     width: '100%',
     height: '100%',
-    borderRadius: 1,
-  },
-  miniDayInactive: {
-    backgroundColor: '#f3f4f6',
-  },
-  miniDayUndone: {
-    backgroundColor: '#9ca3af',
-  },
-  miniDayComplete: {
-    backgroundColor: '#10b981',
-  },
-  miniDayToday: {
-    borderWidth: 1,
-    borderColor: '#111827',
+    borderRadius: 2,
   },
 });

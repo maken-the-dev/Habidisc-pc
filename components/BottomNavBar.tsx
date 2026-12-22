@@ -11,11 +11,13 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '../contexts/ThemeContext';
 import { useDeviceLayout } from '../hooks/useDeviceLayout';
+import { ProfileAvatar } from './ProfileAvatar';
 
 // Visible (above-inset) height of the bar — used by callers to pad scroll
 // content and reposition floating elements (e.g. the FAB).
 export const BOTTOM_NAV_BASE_HEIGHT = 72;
 export const SIDE_NAV_WIDTH = 72;
+export const DESKTOP_NAV_WIDTH = 220;
 
 const FALLBACK_BOTTOM_INSET = Platform.OS === 'android' ? 12 : 8;
 
@@ -29,6 +31,9 @@ interface BottomNavBarProps {
   collapsed?: boolean;
   onSwitchToPortrait?: () => void;
   dock?: 'left' | 'right';
+  onSettings?: () => void;
+  onProfile?: () => void;
+  photoUri?: string | null;
 }
 
 type NavItem = {
@@ -74,6 +79,9 @@ export function BottomNavBar({
   collapsed = false,
   onSwitchToPortrait,
   dock = 'right',
+  onSettings,
+  onProfile,
+  photoUri,
 }: BottomNavBarProps) {
   const { theme } = useAppTheme();
   const insets = useSafeAreaInsets();
@@ -102,6 +110,20 @@ export function BottomNavBar({
     : Math.max(28, Math.min(labelEstimate, contentWidth - chrome - bubble * slots - (showCreate ? rowGap : 0) - activePad * 2 - 6));
   const track = mixHex(theme.colors.primarySoft, theme.colors.primary, 0.1);
   const idle = mixHex(theme.colors.primarySoft, theme.colors.primary, 0.28);
+
+  if (collapsed && dock === 'left') {
+    return (
+      <DesktopSidebar
+        activePage={activePage}
+        onPageChange={onPageChange}
+        onCreateHabit={onCreateHabit}
+        showCreate={showCreate}
+        onSettings={onSettings}
+        onProfile={onProfile}
+        photoUri={photoUri}
+      />
+    );
+  }
 
   const handlePress = (page: BottomNavPage) => {
     if (page === activePage) return;
@@ -194,6 +216,113 @@ export function BottomNavBar({
         </View>
         {showCreate ? createButton : null}
       </View>
+    </View>
+  );
+}
+
+function DesktopSidebar({
+  activePage,
+  onPageChange,
+  onCreateHabit,
+  showCreate,
+  onSettings,
+  onProfile,
+  photoUri,
+}: {
+  activePage: BottomNavPage;
+  onPageChange: (page: BottomNavPage) => void;
+  onCreateHabit: () => void;
+  showCreate: boolean;
+  onSettings?: () => void;
+  onProfile?: () => void;
+  photoUri?: string | null;
+}) {
+  const { theme } = useAppTheme();
+  const [hovered, setHovered] = React.useState<string | null>(null);
+
+  const row = (
+    key: string,
+    label: string,
+    icon: keyof typeof Ionicons.glyphMap,
+    active: boolean,
+    onPress: () => void,
+    role: 'tab' | 'button' = 'tab',
+  ) => {
+    const lit = active || hovered === key;
+    return (
+      <Pressable
+        key={key}
+        onPress={onPress}
+        onHoverIn={() => setHovered(key)}
+        onHoverOut={() => setHovered(null)}
+        accessibilityRole={role}
+        accessibilityState={{ selected: active }}
+        accessibilityLabel={label}
+        style={[
+          styles.deskRow,
+          { backgroundColor: lit ? theme.colors.surfaceAlt : 'transparent' },
+        ]}
+      >
+        <Ionicons name={icon} size={16} color={active ? theme.colors.text : theme.colors.textMuted} />
+        <Text style={[styles.deskLabel, { color: active ? theme.colors.text : theme.colors.textMuted, fontWeight: active ? '600' : '500' }]}>
+          {label}
+        </Text>
+      </Pressable>
+    );
+  };
+
+  return (
+    <View style={[styles.desk, { width: DESKTOP_NAV_WIDTH, backgroundColor: theme.colors.surface, borderRightColor: theme.colors.border }]}>
+      <Text style={[styles.deskBrand, { color: theme.colors.text }]}>Habidisc</Text>
+      <View style={styles.deskGroup}>
+        {NAV_ITEMS.map((item) =>
+          row(
+            item.label,
+            item.label,
+            activePage === item.id ? item.iconActive : item.icon,
+            item.id === activePage,
+            () => {
+              if (item.id !== activePage) onPageChange(item.id);
+            },
+          ),
+        )}
+      </View>
+      {showCreate ? (
+        <Pressable
+          onPress={onCreateHabit}
+          onHoverIn={() => setHovered('create')}
+          onHoverOut={() => setHovered(null)}
+          accessibilityRole="button"
+          accessibilityLabel="Create habit"
+          style={[styles.deskRow, styles.deskCreate, { backgroundColor: hovered === 'create' ? theme.colors.surfaceAlt : 'transparent' }]}
+        >
+          <Ionicons name="add" size={16} color={theme.colors.textMuted} />
+          <Text style={[styles.deskLabel, { color: theme.colors.textMuted }]}>New habit</Text>
+        </Pressable>
+      ) : null}
+      <View style={styles.deskSpacer} />
+      {onSettings
+        ? row('settings', 'Settings', 'settings-outline', false, onSettings, 'button')
+        : null}
+      {onProfile ? (
+        <Pressable
+          onPress={onProfile}
+          onHoverIn={() => setHovered('profile')}
+          onHoverOut={() => setHovered(null)}
+          accessibilityRole="button"
+          accessibilityLabel="Profile"
+          style={[styles.deskRow, { backgroundColor: hovered === 'profile' ? theme.colors.surfaceAlt : 'transparent' }]}
+        >
+          <ProfileAvatar
+            uri={photoUri}
+            size={18}
+            borderColor={theme.colors.border}
+            backgroundColor={theme.colors.surfaceAlt}
+            showEditBadge={false}
+          />
+          <Text style={[styles.deskLabel, { color: theme.colors.textMuted }]}>Profile</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -390,6 +519,40 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.28,
     shadowRadius: 10,
     elevation: 10,
+  },
+  desk: {
+    height: '100%',
+    borderRightWidth: 1,
+    paddingHorizontal: 8,
+    paddingTop: 14,
+    paddingBottom: 10,
+  },
+  deskBrand: {
+    fontSize: 13,
+    fontWeight: '600',
+    paddingHorizontal: 8,
+    marginBottom: 12,
+  },
+  deskGroup: {
+    gap: 2,
+  },
+  deskRow: {
+    minHeight: 32,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  deskCreate: {
+    marginTop: 8,
+  },
+  deskSpacer: {
+    flex: 1,
+  },
+  deskLabel: {
+    fontSize: 14,
+    fontWeight: '500',
   },
 });
 

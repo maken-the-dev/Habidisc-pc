@@ -1,6 +1,5 @@
-import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { LayoutChangeEvent, StyleSheet, View } from 'react-native';
+import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
 import { useAppTheme } from '../contexts/ThemeContext';
 import { HabitDayCalendarStatus, getHabitProgressColor } from '../utils/habitHelpers';
 
@@ -11,6 +10,7 @@ interface HabitCalendarDayCellProps {
   fill?: boolean;
   isToday?: boolean;
   completeColor?: string;
+  dayNumber?: number;
 }
 
 export function HabitCalendarDayCell({
@@ -20,6 +20,7 @@ export function HabitCalendarDayCell({
   fill = false,
   isToday = false,
   completeColor,
+  dayNumber,
 }: HabitCalendarDayCellProps) {
   const { theme } = useAppTheme();
   const [fillSize, setFillSize] = useState(0);
@@ -30,30 +31,53 @@ export function HabitCalendarDayCell({
   };
 
   const resolvedSize = fill ? fillSize || size : size;
-  const iconSize = Math.max(8, Math.floor(resolvedSize * 0.52));
-  const borderRadius = fill ? 3 : Math.max(2, size * 0.15);
+  const showNumber = dayNumber != null;
+  const numberSize = Math.max(10, Math.min(13, Math.floor(resolvedSize * 0.34)));
+  const borderRadius = showNumber ? 4 : fill ? 3 : Math.max(2, size * 0.15);
   const doneColor = completeColor ?? theme.colors.primary;
+  const isComplete = status === 'complete';
+  const isPartial = status === 'partial';
+  const isUndone = status === 'undone';
+  const isInactive = status === 'inactive';
+
+  const numberColor = isComplete
+    ? '#ffffff'
+    : isPartial
+      ? theme.colors.text
+      : isInactive
+        ? theme.colors.textMuted
+        : theme.colors.text;
 
   const baseStyle = [
     styles.day,
     fill ? styles.dayFill : { width: size, height: size },
     { borderRadius, borderColor: theme.colors.border },
-    status === 'inactive' && { backgroundColor: theme.colors.surfaceAlt, borderColor: theme.colors.border },
-    status === 'undone' && { backgroundColor: theme.colors.border, borderColor: theme.colors.textMuted },
-    status === 'partial' && { backgroundColor: getHabitProgressColor(progress) },
-    status === 'complete' && { backgroundColor: doneColor, borderColor: doneColor },
-    isToday && { borderWidth: 2, borderColor: theme.colors.text },
+    isInactive && { backgroundColor: theme.colors.surfaceAlt, borderColor: theme.colors.border },
+    isUndone && { backgroundColor: theme.colors.surfaceAlt, borderColor: theme.colors.border },
+    isPartial && { backgroundColor: getHabitProgressColor(progress), borderColor: 'transparent' },
+    isComplete && { backgroundColor: doneColor, borderColor: doneColor },
+    isToday && { borderWidth: 1.5, borderColor: theme.colors.text },
   ];
 
-  const content = (() => {
-    if (status === 'undone') {
-      return <Ionicons name="close" size={iconSize} color={theme.colors.textMuted} />;
-    }
-    if (status === 'complete') {
-      return <Ionicons name="checkmark" size={iconSize} color="#ffffff" />;
-    }
-    return null;
-  })();
+  const content = showNumber ? (
+    <Text
+      style={[
+        styles.dayNumber,
+        {
+          fontSize: numberSize,
+          color: numberColor,
+          opacity: isInactive ? 0.55 : 1,
+          fontWeight: isToday || isComplete ? '600' : '500',
+        },
+      ]}
+    >
+      {dayNumber}
+    </Text>
+  ) : isComplete ? (
+    <View style={[styles.statusDot, { backgroundColor: '#ffffff' }]} />
+  ) : isUndone ? (
+    <View style={[styles.statusDot, { backgroundColor: theme.colors.textMuted }]} />
+  ) : null;
 
   if (fill) {
     return (
@@ -72,7 +96,7 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   day: {
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(0,0,0,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -80,5 +104,14 @@ const styles = StyleSheet.create({
   dayFill: {
     width: '100%',
     height: '100%',
+  },
+  dayNumber: {
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+  statusDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
   },
 });

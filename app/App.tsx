@@ -6,10 +6,9 @@ import { Alert, AppState, DeviceEventEmitter, Dimensions, Platform, ScrollView, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AdEventType, RewardedAdEventType, RewardedInterstitialAd, TestIds } from 'react-native-google-mobile-ads';
 import Purchases, { CustomerInfo, LOG_LEVEL, PurchasesOffering } from 'react-native-purchases';
-import type { AssistantSubscription } from '../utils/assistant';
 import { AddHabitDialogRN } from '../components/AddHabitDialogRN';
 import { AllTrophiesView } from '../components/AllTrophiesView';
-import { BottomNavBar, BottomNavPage, useBottomNavBaseHeight, useBottomNavInset } from '../components/BottomNavBar';
+import { BottomNavBar, BottomNavPage, DESKTOP_NAV_WIDTH, useBottomNavBaseHeight, useBottomNavInset } from '../components/BottomNavBar';
 import { ListTimeline } from '../components/ListTimeline';
 import { HabitDetailView } from '../components/HabitDetailView';
 import { LevelProgress } from '../components/LevelProgress';
@@ -17,15 +16,16 @@ import { LevelUpCelebration } from '../components/LevelUpCelebration';
 import { ListDayNavigator } from '../components/ListDayNavigator';
 import { ONBOARDING_KEYS, OnboardingFlow } from '../components/OnboardingFlow';
 import { SettingsView } from '../components/SettingsView';
+import { QrLinkScreen } from '../components/QrLinkScreen';
+import { OverlapReview } from '../components/OverlapReview';
 import { ProfileView } from '../components/ProfileView';
 import { CornerDock } from '../components/CornerDock';
 import { loadProfilePhotoUri } from '../utils/profilePhoto';
 import { RoutineView } from '../components/RoutineView';
 import { StatsRadialChart } from '../components/StatsRadialChart';
+import { CurrentHabitCard } from '../components/CurrentHabitCard';
 import { FlowMountains } from '../components/FlowMountains';
 import { TodayHabits } from '../components/TodayHabits';
-import { VoiceFab } from '../components/VoiceFab';
-import { HabiCoach } from '../components/HabiCoach';
 import { TodoDraft } from '../components/TodoComposer';
 import { StatsView } from '../components/StatsViewRN';
 import { SyncToast } from '../components/SyncToast';
@@ -37,19 +37,18 @@ import { useDeviceLayout } from '../hooks/useDeviceLayout';
 import { Habit } from '../types/habit';
 import { AudioService } from '../utils/audioService';
 import { DeleteHabitChoice } from '../components/DeleteHabitDialog';
-import { formatListDayLabel, filterHabitsForDay, getDayOfWeek, getTodayString, getDateString, isHabitCompleted, isTodo, minutesToTimeString, normalizeHabit, removeHabitFromScheduleDays, startOfDay, findFreeHour, getHabitScheduleDays, withHabitCompletion } from '../utils/habitHelpers';
+import { formatListDayLabel, filterHabitsForDay, getDayOfWeek, getTodayString, getDateString, isHabitCompleted, isTodo, minutesToTimeString, normalizeHabit, removeHabitFromScheduleDays, startOfDay, findFreeHour, getHabitScheduleDays, touchHabit, withHabitCompletion } from '../utils/habitHelpers';
 import { softenHabitColor } from '../utils/habitColor';
-import { HabitDraft } from '../utils/assistantTools';
 import { applyHomeWidgetToggles, consumeHomeWidgetToggles, publishHomeWidgets } from '../utils/homeWidgets';
 import { consumeWidgetAction, subscribeWidgetAction, WidgetAction } from '../utils/widgetLink';
 import { HABIT_COLOR_SCHEME, HabitLibrary, activeHabits, collectTodos, copyHabitsForTemplate, freshTemplateId, loadHabitLibrary, saveHabitLibrary, withActiveHabits } from '../utils/habitTemplates';
 import { libraryHasData, mergeHabitLibraries, omitDeletedTemplates, omitLibraryIds, pullCloudLibrary, pushCloudLibrary } from '../utils/cloudSync';
+import { getDeviceToken, getPairSkipped, pullDeviceLibrary, pushDeviceLibrary, setDeviceToken, setPairSkipped } from '../utils/devicePair';
+import { findHabitOverlaps, moveHabitToFreeTime, type HabitOverlap } from '../utils/habitOverlaps';
 import { hasInternet, isNetworkError } from '../utils/network';
 import { supabase } from '../utils/supabase';
 import { LevelService } from '../utils/levelService';
 import NotificationService from '../utils/notificationService';
-import { buildDailyBriefing } from '../utils/dailyBriefing';
-import { speakReply, stopSpeaking } from '../utils/assistantSpeak';
 
 type ScreenOrientationModule = typeof import('expo-screen-orientation');
 
@@ -146,10 +145,6 @@ export default function App() {
   const [routineLandscape, setRoutineLandscape] = useState(false);
   const [listSessionKey, setListSessionKey] = useState(0);
   const [flowChartKey, setFlowChartKey] = useState(0);
-  const [habiSheetOpen, setHabiSheetOpen] = useState(false);
-  const [briefingSpeaking, setBriefingSpeaking] = useState(false);
-  const [briefingNudge, setBriefingNudge] = useState(false);
-  const briefingOfferedRef = useRef(false);
   const listScrollRef = useRef<ScrollView>(null);
   const nowAnchorRef = useRef<View>(null);
   const [listDragLock, setListDragLock] = useState(false);
@@ -169,6 +164,11 @@ export default function App() {
   const [onboardingComplete, setOnboardingComplete] = useState(false);
   const [, setUserName] = useState('');
   const [isCheckingOnboarding, setIsCheckingOnboarding] = useState(true);
+  const [pairGateReady, setPairGateReady] = useState(Platform.OS !== 'web');
+  const [showPairLanding, setShowPairLanding] = useState(false);
+  const [showPairSettings, setShowPairSettings] = useState(false);
+  const [overlapPairs, setOverlapPairs] = useState<HabitOverlap[]>([]);
+  const reviewOverlapsAfterSync = useRef(false);
   const [profilePhotoUri, setProfilePhotoUri] = useState<string | null>(null);
 
   // Subscription state
@@ -187,16 +187,6 @@ export default function App() {
     if (isProUser) {
       AsyncStorage.setItem('is-pro-user', 'true').catch(() => {});
     }
-  }, []);
-
-  const assistantBilling = useMemo<AssistantSubscription>(
-    () => ({ isPro, productId: proProductId }),
-    [isPro, proProductId],
-  );
-
-  const promptAssistantUpgrade = useCallback(() => {
-    setHabiSheetOpen(false);
-    setShowSubscriptionModal(true);
   }, []);
 
   // Ad loaded states — one per rewarded interstitial placement
@@ -247,22 +237,6 @@ export default function App() {
     }
   }, [isLandscapeRoutine]);
 
-  useEffect(() => {
-    if (!splashComplete || !onboardingComplete) return;
-    if (bottomNavPage !== 0 || isLandscapeRoutine) return;
-    if (briefingOfferedRef.current) return;
-    setBriefingNudge(true);
-  }, [splashComplete, onboardingComplete, bottomNavPage, isLandscapeRoutine]);
-
-  useEffect(() => {
-    if (!briefingNudge) return;
-    const id = setTimeout(() => {
-      briefingOfferedRef.current = true;
-      setBriefingNudge(false);
-    }, 60_000);
-    return () => clearTimeout(id);
-  }, [briefingNudge]);
-
   /** Automatic premium UI must not appear over the cold-start splash. */
   useEffect(() => {
     if (!splashComplete) {
@@ -299,7 +273,7 @@ export default function App() {
           console.log('RevenueCat offerings:', offerings.current);
         }
       } catch (error) {
-        console.error('Error initializing RevenueCat:', error);
+        if (__DEV__) console.warn('RevenueCat init:', error);
       }
     };
 
@@ -423,6 +397,17 @@ export default function App() {
     };
 
     checkOnboarding();
+    if (Platform.OS === 'web') {
+      Promise.all([
+        getPairSkipped(),
+        getDeviceToken(),
+        supabase ? supabase.auth.getSession() : Promise.resolve({ data: { session: null } }),
+      ]).then(([skipped, token, session]) => {
+        setShowPairLanding(!skipped && !token && !session.data.session);
+      }).catch(() => {
+        setShowPairLanding(true);
+      }).finally(() => setPairGateReady(true));
+    }
   }, []);
 
   useEffect(() => {
@@ -571,13 +556,16 @@ export default function App() {
         applyCustomerInfo(customerInfo);
       }
     } catch (error: any) {
-      console.error('❌ Purchase error:', error);
-      
-      if (!error.userCancelled) {
-        Alert.alert('Purchase Failed', error.message || 'Something went wrong. Please try again.');
-      } else {
-        console.log('🚫 User cancelled the purchase');
-      }
+      if (error?.userCancelled) return;
+      const detail = String(error?.message ?? '');
+      const storeUnavailable = /problem with the store|store|billing|not available|configured/i.test(detail);
+      if (__DEV__) console.warn('Purchase skipped:', detail || error);
+      Alert.alert(
+        storeUnavailable ? 'Store unavailable' : 'Purchase failed',
+        storeUnavailable
+          ? 'Subscriptions are not available on this build yet. Use a Play Store build when billing is set up.'
+          : detail || 'Something went wrong. Please try again.',
+      );
     }
   };
 
@@ -712,7 +700,8 @@ export default function App() {
     if (!current) return;
     const { data } = await supabase.auth.getSession();
     const userId = data.session?.user.id;
-    if (!userId) return;
+    const deviceToken = userId ? null : await getDeviceToken();
+    if (!userId && !deviceToken) return;
     if (syncInFlight.current) {
       queuedCloudSync.current = true;
       return;
@@ -728,7 +717,7 @@ export default function App() {
     }
     syncInFlight.current = true;
     try {
-      const remote = await pullCloudLibrary(userId);
+      const remote = userId ? await pullCloudLibrary(userId) : await pullDeviceLibrary(deviceToken!);
       const latest = libraryRef.current ?? current;
       let next = omitDeletedTemplates(
         omitLibraryIds(
@@ -742,7 +731,8 @@ export default function App() {
         applyingRemoteLibrary.current = true;
         setLibrary(next);
       }
-      await pushCloudLibrary(userId, next);
+      if (userId) await pushCloudLibrary(userId, next);
+      else await pushDeviceLibrary(deviceToken!, next);
       pendingCloudSync.current = false;
       const idsChanged = librarySyncKey(next) !== syncedItemIds.current;
       didAccountPull.current = true;
@@ -750,12 +740,36 @@ export default function App() {
       deletedItemIds.current.clear();
       deletedTemplateIds.current.clear();
       if (firstPull || idsChanged) showSyncToast('Synced', 'ok');
+      if (reviewOverlapsAfterSync.current) {
+        reviewOverlapsAfterSync.current = false;
+        setOverlapPairs(findHabitOverlaps(activeHabits(next)));
+      } else {
+        const before = new Set(
+          findHabitOverlaps(activeHabits(latest)).map((pair) => [pair.first.id, pair.second.id].sort().join(':')),
+        );
+        const fresh = findHabitOverlaps(activeHabits(next)).filter(
+          (pair) => !before.has([pair.first.id, pair.second.id].sort().join(':')),
+        );
+        if (fresh.length) {
+          setOverlapPairs((current) => {
+            const seen = new Set(current.map((pair) => [pair.first.id, pair.second.id].sort().join(':')));
+            return [...current, ...fresh.filter((pair) => !seen.has([pair.first.id, pair.second.id].sort().join(':')))];
+          });
+        }
+      }
     } catch (error) {
       if (isNetworkError(error) || !(await hasInternet())) {
         pendingCloudSync.current = true;
         if (firstPull || librarySyncKey(libraryRef.current) !== syncedItemIds.current) {
           showSyncToast('No internet', 'offline');
         }
+        return;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      if (/unknown device/i.test(message)) {
+        await setDeviceToken(null);
+        await setPairSkipped(true);
+        showSyncToast('This computer was disconnected', 'offline');
         return;
       }
       console.error('Failed to sync habits to the cloud:', error);
@@ -828,6 +842,13 @@ export default function App() {
       };
     }
     return () => stateSub.remove();
+  }, [syncAccountLibrary]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      syncAccountLibrary(true).catch(() => {});
+    }, 8000);
+    return () => clearInterval(timer);
   }, [syncAccountLibrary]);
 
   useEffect(() => {
@@ -904,7 +925,7 @@ export default function App() {
       return;
     }
 
-    const normalized = normalizeHabit(updated);
+    const normalized = touchHabit(updated);
     setHabits((prev) => prev.map((h) => (h.id === habitId ? normalized : h)));
     setSelectedHabit(null);
 
@@ -1068,7 +1089,7 @@ export default function App() {
         return;
       }
     }
-    const newHabit: Habit = normalizeHabit({
+    const newHabit: Habit = touchHabit({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
       name: habitData.name,
       icon: habitData.icon,
@@ -1122,29 +1143,7 @@ export default function App() {
     }
   };
 
-  const assistantCreateHabit = (draft: HabitDraft) => {
-    const freeSlot = findFreeHour(habits, 60, getDayOfWeek());
-    const defaultTime = freeSlot ? minutesToTimeString(freeSlot.start) : '09:00';
-    handleAddHabit({
-      name: draft.name,
-      icon: 'fitness-outline',
-      color: draft.color,
-      time: draft.time || defaultTime,
-      endTime: draft.endTime || '',
-      location: draft.location || '',
-      frequency: draft.scheduleDays.length === 7
-        ? 'daily'
-        : draft.scheduleDays.length === 1
-          ? 'weekly'
-          : 'custom',
-      scheduleDays: draft.scheduleDays.length ? draft.scheduleDays : [getDayOfWeek()],
-      hasSubTasks: false,
-      requireAllSubTasks: true,
-      notificationConfig: { mode: 'notification' },
-    });
-  };
-
-  const habitFromTodoDraft = (draft: TodoDraft, id: string): Habit => normalizeHabit({
+  const habitFromTodoDraft = (draft: TodoDraft, id: string): Habit => touchHabit({
     id,
     name: draft.name,
     icon: 'checkmark-circle-outline',
@@ -1179,59 +1178,6 @@ export default function App() {
       ).catch((error) => console.error('Failed to schedule notification for new todo:', error));
     }
   };
-
-  const assistantCreateTodos = (drafts: TodoDraft[]) => {
-    if (!drafts.length) return;
-    const stamp = Date.now();
-    const created = drafts.map((draft, index) => habitFromTodoDraft(draft, `${stamp}-${index}`));
-    setHabits((prev) => [...prev, ...created]);
-    void (async () => {
-      for (const habit of created) {
-        if (habit.time && habit.notificationConfig) {
-          try {
-            await NotificationService.scheduleHabitNotification(
-              habit,
-              habit.time,
-              habit.notificationConfig.mode,
-            );
-          } catch (error) {
-            console.error('Failed to schedule notification for imported todo:', error);
-          }
-        }
-      }
-    })();
-  };
-
-  const dismissBriefingNudge = useCallback(() => {
-    briefingOfferedRef.current = true;
-    setBriefingNudge(false);
-  }, []);
-
-  const playLaunchBriefing = useCallback(() => {
-    dismissBriefingNudge();
-    const text = buildDailyBriefing(habits);
-    if (__DEV__) {
-      console.log('[Habidisc AI] briefing →', text.replace(/\s+/g, ' ').trim());
-    }
-    setBriefingSpeaking(true);
-    speakReply(text).finally(() => setBriefingSpeaking(false));
-  }, [habits, dismissBriefingNudge]);
-
-  const assistantDeleteMany = useCallback((habitIds: string[]) => {
-    if (!habitIds.length) return;
-    const idSet = new Set(habitIds);
-    void (async () => {
-      for (const id of habitIds) {
-        try {
-          await NotificationService.cancelHabitNotification(id);
-        } catch (error) {
-          console.error('Failed to cancel notification for deleted habit:', error);
-        }
-      }
-    })();
-    setHabits((prev) => prev.filter((h) => !idSet.has(h.id)));
-    setSelectedHabit((sel) => (sel && idSet.has(sel.id) ? null : sel));
-  }, []);
 
   const rescheduleTemplate = async (
     nextHabits: Habit[],
@@ -1373,7 +1319,7 @@ export default function App() {
   };
 
   const persistHabitUpdate = async (updatedHabit: Habit) => {
-    const normalized = normalizeHabit(updatedHabit);
+    const normalized = touchHabit(updatedHabit);
     setHabits(prev => prev.map(h => (h.id === normalized.id ? normalized : h)));
     if (normalized.time && normalized.notificationConfig) {
       try {
@@ -1402,11 +1348,6 @@ export default function App() {
 
   const listDayLabel = formatListDayLabel(listSelectedDate);
   const listActiveDate = getDateString(listSelectedDate);
-  const assistantFocus = useMemo(
-    () => ({ date: bottomNavPage === 1 ? listActiveDate : getTodayString() }),
-    [bottomNavPage, listActiveDate],
-  );
-
   const bottomNavInset = useBottomNavInset();
   const navBaseHeight = useBottomNavBaseHeight();
   const bottomNavTotalHeight = isDesktop ? 16 : navBaseHeight + bottomNavInset;
@@ -1459,29 +1400,6 @@ export default function App() {
     }
   };
 
-  const setHabitCompletionsMany = useCallback((
-    updates: Array<{ habitId: string; date: string; completed: boolean }>,
-  ) => {
-    if (updates.length === 0) return;
-    setHabits((current) => {
-      let next = current;
-      for (const row of updates) {
-        next = next.map((habit) => {
-          if (habit.id !== row.habitId) return habit;
-          if (isHabitCompleted(habit, row.date) === row.completed) return habit;
-          return withHabitCompletion(habit, row.date, row.completed);
-        });
-      }
-      return next;
-    });
-    if (updates.some((row) => row.completed)) {
-      AudioService.playHabitCompletion();
-      if (!isPro) {
-        setTimeout(() => showHabitCompletionAd(), 800);
-      }
-    }
-  }, [isPro, setHabits]);
-
   const selectedHabitData = habits.find(h => h.id === selectedHabit);
 
   // Handle onboarding completion (first-time only — flag so app-open ad is skipped)
@@ -1490,6 +1408,58 @@ export default function App() {
     setUserName(data.name);
     if (data.photo) setProfilePhotoUri(data.photo);
     setOnboardingComplete(true);
+  };
+
+  const enterAppWithoutOnboarding = async () => {
+    if (onboardingComplete) return;
+    await AsyncStorage.multiSet([
+      [ONBOARDING_KEYS.COMPLETED, 'true'],
+      [ONBOARDING_KEYS.USER_NAME, 'Disciple'],
+    ]);
+    handleOnboardingComplete({ name: 'Disciple' });
+  };
+
+  const handlePairSkip = async () => {
+    await setPairSkipped(true);
+    setShowPairLanding(false);
+    setShowPairSettings(false);
+    await enterAppWithoutOnboarding();
+  };
+
+  const waitForCloudSync = async () => {
+    const started = Date.now();
+    while (syncInFlight.current && Date.now() - started < 20000) {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+  };
+
+  const handlePairLinked = async () => {
+    setShowPairLanding(false);
+    setShowPairSettings(false);
+    setShowSettings(false);
+    await enterAppWithoutOnboarding();
+    reviewOverlapsAfterSync.current = true;
+    didAccountPull.current = false;
+    const started = Date.now();
+    while (!libraryRef.current && Date.now() - started < 8000) {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+    const token = await getDeviceToken();
+    const remote = token ? await pullDeviceLibrary(token) : null;
+    let current = libraryRef.current;
+    if (remote?.activeId && current?.templates.some((template) => template.id === remote.activeId) && current.activeId !== remote.activeId) {
+      const withPhoneActive = { ...current, activeId: remote.activeId };
+      libraryRef.current = withPhoneActive;
+      applyingRemoteLibrary.current = true;
+      setLibrary(withPhoneActive);
+      current = withPhoneActive;
+    }
+    await waitForCloudSync();
+    await syncAccountLibrary(true);
+    await waitForCloudSync();
+    if (!didAccountPull.current) {
+      await syncAccountLibrary(true);
+    }
   };
 
   const handleBottomNavChange = (page: BottomNavPage) => {
@@ -1575,13 +1545,17 @@ export default function App() {
   }, [routineLandscape, bottomNavPage]);
 
   // Show loading or onboarding
-  if (isCheckingOnboarding) {
+  if (isCheckingOnboarding || !pairGateReady) {
     return (
       <View style={[styles.safeArea, { backgroundColor: theme.colors.bg, paddingTop: insets.top }]}>
         <StatusBar barStyle="dark-content" backgroundColor={theme.colors.bg} />
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.colors.bg }} />
       </View>
     );
+  }
+
+  if (showPairLanding) {
+    return <QrLinkScreen onSkip={() => { handlePairSkip().catch(() => {}); }} onLinked={() => { handlePairLinked().catch(() => {}); }} />;
   }
 
   if (!onboardingComplete) {
@@ -1593,13 +1567,16 @@ export default function App() {
       <ThemeBackdrop />
       <StatusBar barStyle="dark-content" backgroundColor={theme.colors.headerBg} />
       <View style={[styles.appContainer, { backgroundColor: 'transparent', zIndex: 1, elevation: 1, flexDirection: isDesktop ? 'row' : 'column' }]}>
-      {isDesktop && !(routineLandscape && bottomNavPage === 2) && (
+      {isDesktop && !(routineLandscape && bottomNavPage === 2) && !showSettings && !showProfile && (
         <BottomNavBar
           activePage={bottomNavPage}
           onPageChange={handleBottomNavChange}
-          showCreate={bottomNavPage !== 0}
+          showCreate
           collapsed
           dock="left"
+          photoUri={profilePhotoUri}
+          onSettings={() => setShowSettings(true)}
+          onProfile={() => setShowProfile(true)}
           onCreateHabit={() => {
             setEditingHabit(null);
             setHabitTimePreset(findFreeHour(habits, 60, getDayOfWeek(listSelectedDate)));
@@ -1669,11 +1646,16 @@ export default function App() {
           />
         </View>
         <View style={styles.flowWebChart}>
+          <View style={styles.flowHabitPane}>
+            <CurrentHabitCard habits={habits} onUpdateHabit={persistHabitUpdate} />
+          </View>
+          <View style={styles.flowChartFill}>
           <StatsRadialChart
             key={flowChartKey}
             habits={habits}
             onToggle={(habitId, date) => { toggleHabitCompletion(habitId, date); }}
           />
+          </View>
         </View>
         </>
         ) : (
@@ -1888,52 +1870,6 @@ export default function App() {
         onSwitchToPortrait={() => setRoutineLandscape(false)}
       />
       )}
-      <VoiceFab
-        hidden={routineLandscape && bottomNavPage === 2}
-        bottom={bottomNavTotalHeight + 12}
-        habits={habits}
-        focus={assistantFocus}
-        onUpdateHabit={persistHabitUpdate}
-        onCreateTodo={assistantCreateTodo}
-        onCreateTodos={assistantCreateTodos}
-        onCreateHabit={assistantCreateHabit}
-        onSetCompleted={(habitId, date, completed) => { setHabitCompletion(habitId, date, completed); }}
-        onSetCompletedMany={setHabitCompletionsMany}
-        onOpenCoach={() => {
-          dismissBriefingNudge();
-          setHabiSheetOpen(true);
-        }}
-        showBriefingNudge={briefingNudge}
-        onPlayBriefing={playLaunchBriefing}
-        onDismissBriefingNudge={dismissBriefingNudge}
-        externalSpeaking={briefingSpeaking}
-        onStopExternalSpeech={() => {
-          stopSpeaking();
-          setBriefingSpeaking(false);
-        }}
-        onDelete={(habitId) => { handleDeleteHabit(habitId, { type: 'all' }); }}
-        onDeleteMany={assistantDeleteMany}
-        assistantBilling={assistantBilling}
-        onUpgradePrompt={promptAssistantUpgrade}
-      />
-      <HabiCoach
-        sheetOpen={habiSheetOpen}
-        onCloseSheet={() => setHabiSheetOpen(false)}
-        onBriefingSpeechChange={setBriefingSpeaking}
-        habits={habits}
-        focus={assistantFocus}
-        onUpdateHabit={persistHabitUpdate}
-        onCreateTodo={assistantCreateTodo}
-        onCreateTodos={assistantCreateTodos}
-        onCreateHabit={assistantCreateHabit}
-        onSetCompleted={setHabitCompletion}
-        onSetCompletedMany={setHabitCompletionsMany}
-        onDelete={(habitId) => { handleDeleteHabit(habitId, { type: 'all' }); }}
-        onDeleteMany={assistantDeleteMany}
-        assistantBilling={assistantBilling}
-        onUpgradePrompt={promptAssistantUpgrade}
-      />
-
       {/* Add Habit Dialog */}
       <AddHabitDialogRN
         visible={showAddDialog}
@@ -2003,9 +1939,23 @@ export default function App() {
             onMergeHabits={mergeHabits}
             isPro={isPro}
             onRequirePro={() => setShowSubscriptionModal(true)}
+            onLinkDevice={() => setShowPairSettings(true)}
+            onDeviceLogout={() => {
+              setShowSettings(false);
+            }}
           />
         </View>
       )}
+
+      <OverlapReview
+        overlaps={overlapPairs}
+        onKeep={(pair) => setOverlapPairs((current) => current.filter((item) => item.first.id !== pair.first.id || item.second.id !== pair.second.id))}
+        onMove={(habit) => {
+          setHabits((current) => current.map((item) => item.id === habit.id ? touchHabit(moveHabitToFreeTime(habit, current)) : item));
+          setOverlapPairs(findHabitOverlaps(activeHabits(libraryRef.current).map((item) => item.id === habit.id ? moveHabitToFreeTime(habit, activeHabits(libraryRef.current)) : item)));
+        }}
+        onDone={() => setOverlapPairs([])}
+      />
 
       {selectedHabitData && (
         <View style={[styles.pageOverlay, { backgroundColor: theme.colors.bg }]}>
@@ -2025,17 +1975,32 @@ export default function App() {
         </View>
       )}
       </View>
-      {!(showSettings || showProfile || showAllTrophies || selectedHabitData) && (
+      {!isDesktop && !(showSettings || showProfile || showAllTrophies || selectedHabitData) && (
         <CornerDock
           photoUri={profilePhotoUri}
           onSettings={() => setShowSettings(true)}
           onProfile={() => setShowProfile(true)}
-          bottom={isDesktop ? 16 : bottomNavTotalHeight + 12}
-          left={isDesktop ? 14 : 12}
+          bottom={bottomNavTotalHeight + 12}
+          left={12}
         />
       )}
     </View>
-    <SyncToast message={syncToast?.message ?? null} tone={syncToast?.tone ?? 'ok'} bottom={isDesktop ? 28 : bottomNavTotalHeight + 12} />
+    {showPairSettings && (
+      <View style={[styles.pageOverlay, { backgroundColor: theme.colors.bg, zIndex: 500 }]}>
+        <QrLinkScreen
+          skipLabel="Close"
+          onSkip={() => setShowPairSettings(false)}
+          onLinked={() => { handlePairLinked().catch(() => {}); }}
+        />
+      </View>
+    )}
+    <SyncToast
+      message={syncToast?.message ?? null}
+      tone={syncToast?.tone ?? 'ok'}
+      bottom={isDesktop ? 24 : bottomNavTotalHeight + 12}
+      left={isDesktop ? DESKTOP_NAV_WIDTH + 20 : 16}
+      align={isDesktop ? 'start' : 'center'}
+    />
     </View>
   );
 }
@@ -2185,6 +2150,17 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     minHeight: 0,
+    gap: 14,
+  },
+  flowHabitPane: {
+    flex: 1,
+    minHeight: 0,
+    width: '100%',
+  },
+  flowChartFill: {
+    flex: 1,
+    minHeight: 0,
+    width: '100%',
   },
   flowChartWeb: {
     flexGrow: 0,

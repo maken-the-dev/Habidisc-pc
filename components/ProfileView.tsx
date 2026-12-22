@@ -1,14 +1,15 @@
-import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useAppTheme } from '../contexts/ThemeContext';
+import { useDeviceLayout } from '../hooks/useDeviceLayout';
 import { useProfilePhoto } from '../hooks/useProfilePhoto';
 import { loadProfilePhotoUri } from '../utils/profilePhoto';
 import { AccountSyncCard } from './AccountSyncCard';
 import { ImageCropModal } from './ImageCropModal';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfilePhotoDialog } from './ProfilePhotoDialog';
+import { SettingsGroup, SettingsHeader, SettingsRow } from './SettingsChrome';
 
 const USER_NAME_KEY = 'user-name';
 
@@ -22,7 +23,9 @@ export function ProfileView({
   onPhotoChange?: (uri: string | null) => void;
 }) {
   const { theme } = useAppTheme();
+  const { desktop } = useDeviceLayout();
   const [name, setName] = useState('Disciple');
+  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
   const {
     photoUri: currentPhoto,
     photoVersion,
@@ -52,30 +55,26 @@ export function ProfileView({
     AsyncStorage.setItem(USER_NAME_KEY, next).catch(() => {});
   };
 
-  return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.bg }]}>
-      <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
-        <TouchableOpacity
-          style={[styles.backButton, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
-          onPress={onBack}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="chevron-back" size={26} color={theme.colors.text} />
-        </TouchableOpacity>
-        <Text style={[styles.title, { color: theme.colors.text }]}>Profile</Text>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <View style={styles.identity}>
-          <ProfileAvatar
-            key={photoVersion}
-            uri={currentPhoto}
-            size={96}
-            borderColor={theme.colors.primary}
-            backgroundColor={theme.colors.surface}
-            badgeColor={theme.colors.primary}
-            onPress={openPicker}
-          />
+  const body = (
+    <>
+      <SettingsGroup title="Profile">
+        <SettingsRow
+          onPress={openPicker}
+          leading={
+            <ProfileAvatar
+              key={photoVersion}
+              uri={currentPhoto}
+              size={28}
+              borderColor={theme.colors.border}
+              backgroundColor={theme.colors.surfaceAlt}
+              showEditBadge={false}
+            />
+          }
+          label="Photo"
+          trailing={<Text style={{ color: theme.colors.textMuted, fontSize: 13 }}>Change</Text>}
+        />
+        <View style={[styles.nameRow, { borderBottomColor: sessionEmail ? theme.colors.border : 'transparent' }]}>
+          <Text style={[styles.nameLabel, { color: theme.colors.text }]}>Name</Text>
           <TextInput
             value={name}
             onChangeText={setName}
@@ -83,10 +82,35 @@ export function ProfileView({
             onSubmitEditing={() => saveName(name)}
             placeholder="Your name"
             placeholderTextColor={theme.colors.textMuted}
-            style={[styles.nameInput, { color: theme.colors.text, borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}
+            style={[styles.nameInput, { color: theme.colors.text }]}
           />
         </View>
-        <AccountSyncCard />
+        {sessionEmail ? (
+          <SettingsRow
+            last
+            label="Email"
+            trailing={
+              <Text style={{ color: theme.colors.textMuted, fontSize: 13 }} numberOfLines={1}>
+                {sessionEmail}
+              </Text>
+            }
+          />
+        ) : null}
+      </SettingsGroup>
+      <AccountSyncCard onSessionChange={setSessionEmail} />
+    </>
+  );
+
+  return (
+    <View style={[styles.screen, { backgroundColor: theme.colors.bg }]}>
+      <SettingsHeader title="Account" onBack={onBack} />
+
+      <ScrollView
+        contentContainerStyle={desktop ? styles.desktopContent : styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {body}
       </ScrollView>
 
       <ProfilePhotoDialog
@@ -113,45 +137,35 @@ export function ProfileView({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: {
+  content: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 40,
+  },
+  desktopContent: {
+    paddingHorizontal: 40,
+    paddingTop: 36,
+    paddingBottom: 40,
+    maxWidth: 720,
+    width: '100%',
+  },
+  nameRow: {
+    minHeight: 40,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: '900',
-    letterSpacing: -0.8,
-  },
-  content: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  identity: {
-    alignItems: 'center',
-    gap: 14,
-    marginBottom: 16,
+  nameLabel: {
+    fontSize: 14,
+    fontWeight: '500',
+    width: 72,
   },
   nameInput: {
-    width: '100%',
-    maxWidth: 360,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 16,
-    fontWeight: '600',
-    textAlign: 'center',
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '500',
+    textAlign: 'right',
+    paddingVertical: 8,
   },
 });

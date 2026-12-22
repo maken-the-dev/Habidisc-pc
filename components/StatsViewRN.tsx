@@ -148,8 +148,8 @@ export function StatsView({
   );
 
   if (web) {
-    return (
-      <View style={styles.webPage}>
+    const page = (
+      <View style={[styles.webPage, !desktop && styles.webPageNarrow]}>
         <View style={styles.webHeader}>
           <Text style={[styles.title, { color: theme.colors.text, fontSize: compact ? 18 : 22 }]}>Your Progress</Text>
         </View>
@@ -172,15 +172,23 @@ export function StatsView({
         )}
 
         <View style={[styles.webLower, !desktop && styles.webLowerNarrow]}>
-          <View style={styles.webPanel}>
+          <View style={[styles.webPanel, !desktop && styles.webPanelNarrow]}>
             <WeekHoursPie habits={habits} compact />
           </View>
-          <View style={styles.webPanel}>
+          <View style={[styles.webPanel, !desktop && styles.webPanelNarrow]}>
             <TrophiesSection trophies={userProgress.trophies} onViewAll={onViewAllTrophies} compact />
           </View>
         </View>
       </View>
     );
+    if (!desktop) {
+      return (
+        <ScrollView style={styles.webScroll} contentContainerStyle={styles.webScrollContent} showsVerticalScrollIndicator={false}>
+          {page}
+        </ScrollView>
+      );
+    }
+    return page;
   }
 
   const body = (
@@ -288,6 +296,18 @@ const styles = StyleSheet.create({
     width: '100%',
     overflow: 'hidden',
   },
+  webPageNarrow: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    overflow: 'visible',
+  },
+  webScroll: {
+    flex: 1,
+  },
+  webScrollContent: {
+    paddingBottom: 120,
+  },
   webHeader: {
     marginBottom: 12,
   },
@@ -306,6 +326,9 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   webLowerNarrow: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
     flexDirection: 'column',
   },
   webPanel: {
@@ -313,6 +336,13 @@ const styles = StyleSheet.create({
     minWidth: 0,
     minHeight: 0,
     overflow: 'hidden',
+  },
+  webPanelNarrow: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    minHeight: 'auto',
+    overflow: 'visible',
   },
   title: {
     fontSize: 22,

@@ -1,6 +1,6 @@
 import type { HabitLibrary, HabitTemplate } from './habitTemplates';
 import { activeHabits, collectTodos } from './habitTemplates';
-import { normalizeHabit } from './habitHelpers';
+import { habitActionAt, normalizeHabit } from './habitHelpers';
 import { supabase } from './supabase';
 import type { Habit, HabitCompletion } from '../types/habit';
 
@@ -74,9 +74,12 @@ function mergeHabit(local: Habit, remote: Habit): Habit {
     const merged = mergeCompletion(value, completions[date]);
     if (merged) completions[date] = merged;
   });
+  const localNewer = habitActionAt(local) >= habitActionAt(remote);
+  const newer = localNewer ? local : remote;
+  const older = localNewer ? remote : local;
   return normalizeHabit({
-    ...remote,
-    ...local,
+    ...older,
+    ...newer,
     completions,
   });
 }

@@ -22,9 +22,9 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=...
    - Authorized redirect: `https://YOUR_PROJECT.supabase.co/auth/v1/callback`
    - Authorized JavaScript origins: `http://localhost:5173` and `https://habidisc.tool.maken.dev`
 6. Supabase Auth URL config:
-   - Site URL: `https://habidisc.tool.maken.dev`
+   - Site URL: `https://habidisc.tool.maken.dev` (keep this for the website and email links)
    - Redirect URLs: `http://localhost:5173`, `https://habidisc.tool.maken.dev`, `https://habidisc.tool.maken.dev/**`, `forge://login-callback`, `forge://**`
-   - Android currently returns through `https://habidisc.tool.maken.dev`, then the website opens `forge://login-callback`.
+   - Android Google sign-in returns to `forge://login-callback`. If that URL is missing from Redirect URLs, Supabase falls back to Site URL and the phone stays on the website.
 
 ## 2. Local run
 

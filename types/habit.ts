@@ -45,6 +45,8 @@ export interface Habit {
   scheduleDays?: number[];
   description?: string;
   createdAt: string;
+  /** Last local create or edit. Sync keeps the newer action when the same habit changes on two devices. */
+  updatedAt?: string;
   hasSubTasks: boolean;
   subTasks?: SubTask[];
   requireAllSubTasks: boolean; // whether all sub-tasks must be completed to mark habit as done

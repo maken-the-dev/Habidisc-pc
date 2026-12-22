@@ -1,12 +1,14 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useAppTheme } from '../contexts/ThemeContext';
+import { useDeviceLayout } from '../hooks/useDeviceLayout';
 import { Habit } from '../types/habit';
-import { getDateString, getHabitDayCalendarStatus } from '../utils/habitHelpers';
+import { getDateString, getHabitDayCalendarStatus, parseLocalDateString } from '../utils/habitHelpers';
 import { HabitCalendarDayCell } from './HabitCalendarDayCell';
 
-const WEEKDAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-const GRID_GAP = 3;
+const WEEKDAY_SHORT = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const WEEKDAY_WIDE = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const GRID_GAP = 4;
 
 interface HabitMonthCalendarProps {
   habit: Habit;
@@ -47,15 +49,19 @@ export function HabitMonthCalendar({
   referenceDate = new Date(),
 }: HabitMonthCalendarProps) {
   const { theme } = useAppTheme();
+  const { width, compact } = useDeviceLayout();
+  const wide = width >= 900;
   const todayStr = getDateString(new Date());
   const year = referenceDate.getFullYear();
   const month = referenceDate.getMonth();
   const weeks = useMemo(() => buildMonthWeeks(year, month), [year, month]);
+  const labels = wide ? WEEKDAY_WIDE : WEEKDAY_SHORT;
+  const cellHeight = wide ? 52 : compact ? 36 : 42;
 
   return (
     <View style={styles.container}>
-      <View style={styles.weekdayRow}>
-        {WEEKDAY_LABELS.map(label => (
+      <View style={[styles.weekdayRow, { borderBottomColor: theme.colors.border }]}>
+        {labels.map(label => (
           <View key={label} style={styles.headerSlot}>
             <Text style={[styles.weekdayLabel, { color: theme.colors.textMuted }]} numberOfLines={1}>
               {label}
@@ -70,9 +76,13 @@ export function HabitMonthCalendar({
             const dayStatus = dateStr
               ? getHabitDayCalendarStatus(habit, dateStr)
               : null;
+            const dayNumber = dateStr ? parseLocalDateString(dateStr).getDate() : undefined;
 
             return (
-              <View key={dateStr ?? `empty-${weekIndex}-${dayIndex}`} style={styles.daySlot}>
+              <View
+                key={dateStr ?? `empty-${weekIndex}-${dayIndex}`}
+                style={[styles.daySlot, { height: cellHeight }]}
+              >
                 {dateStr && dayStatus ? (
                   <HabitCalendarDayCell
                     fill
@@ -80,6 +90,7 @@ export function HabitMonthCalendar({
                     progress={dayStatus.progress}
                     isToday={dateStr === todayStr}
                     completeColor={habit.color}
+                    dayNumber={dayNumber}
                   />
                 ) : null}
               </View>
@@ -100,7 +111,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     width: '100%',
     gap: GRID_GAP,
-    marginBottom: 4,
+    marginBottom: 6,
+    paddingBottom: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   weekRow: {
     flexDirection: 'row',
@@ -113,17 +126,15 @@ const styles = StyleSheet.create({
     minWidth: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingBottom: 2,
   },
   daySlot: {
     flex: 1,
-    aspectRatio: 1,
     minWidth: 0,
   },
   weekdayLabel: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#9ca3af',
+    fontSize: 11,
+    fontWeight: '500',
+    letterSpacing: 0.2,
     textAlign: 'center',
   },
 });

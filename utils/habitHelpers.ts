@@ -202,12 +202,19 @@ export const habitHasExpandableContent = (habit: Habit): boolean =>
 
 export const normalizeHabit = (habit: Habit): Habit => ({
   ...habit,
+  updatedAt: habit.updatedAt || habit.createdAt,
   hasSubTasks: habit.hasSubTasks || habitHasSubTasks(habit),
   requireAllSubTasks: habit.requireAllSubTasks ?? true,
   subTasks: habit.subTasks?.length
     ? habit.subTasks.map(({ id, title }) => ({ id, title }))
     : undefined,
 });
+
+export const habitActionAt = (habit: Habit): number =>
+  Date.parse(habit.updatedAt || habit.createdAt || '') || 0;
+
+export const touchHabit = (habit: Habit): Habit =>
+  normalizeHabit({ ...habit, updatedAt: new Date().toISOString() });
 
 export const getDefaultCompletion = (): HabitCompletion => ({
   completed: false,
@@ -437,6 +444,37 @@ export function buildHabitsClockSummary(
     upcoming_today: upcomingFrom.map(row),
     all_timed_today: rows,
   };
+}
+
+export type FlowHabitPick = {
+  habit: Habit;
+  phase: 'now' | 'next';
+};
+
+/** Habit in its time window now, otherwise the next timed habit today. */
+export function pickFlowHabit(habits: Habit[], dateStr: string, minutesNow: number): FlowHabitPick | null {
+  const weekday = parseLocalDateString(dateStr).getDay();
+  const today = filterHabitsForDay(habits, weekday);
+  const timed = today
+    .filter((habit) => !!getHabitDayClock(habit, weekday).time)
+    .sort((a, b) => getHabitStartMinutes(a, weekday) - getHabitStartMinutes(b, weekday));
+
+  const current = timed.find((habit) => {
+    const start = getHabitStartMinutes(habit, weekday);
+    const end = getHabitEndMinutes(habit, weekday);
+    return minutesNow >= start && minutesNow < end;
+  });
+  if (current) return { habit: current, phase: 'now' };
+
+  const next = timed.find((habit) => getHabitStartMinutes(habit, weekday) > minutesNow);
+  if (next) return { habit: next, phase: 'next' };
+
+  const openUntimed = today.find(
+    (habit) => !getHabitDayClock(habit, weekday).time && !isHabitCompleted(habit, dateStr),
+  );
+  if (openUntimed) return { habit: openUntimed, phase: 'now' };
+
+  return null;
 }
 
 export function buildTimeAndHabitsReply(habits: Habit[]): string {
