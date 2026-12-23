@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Fraunces_600SemiBold, Fraunces_600SemiBold_Italic } from '@expo-google-fonts/fraunces';
 import {
   Inter_400Regular,
@@ -156,6 +157,7 @@ export function QrLinkScreen({
           accessibilityLabel="Get the app"
           style={styles.getApp}
         >
+          <Ionicons name="phone-portrait-outline" size={15} color="#FFFEF8" />
           <Text style={styles.getAppText}>Get the app</Text>
         </TouchableOpacity>
       </View>
@@ -300,8 +302,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 999,
     backgroundColor: LINK,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
   getAppText: {
     color: '#FFFEF8',
