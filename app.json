@@ -10,7 +10,11 @@
     "web": {
       "bundler": "metro",
       "output": "single",
-      "favicon": "./assets/icon/app-icon.png"
+      "favicon": "./assets/icon/app-icon.png",
+      "name": "Habidisc",
+      "description": "Habidisc is a daily habit tracker for PC and Android. Open it in the browser, link a computer from the phone, and keep habits, routines, and to-dos in sync.",
+      "themeColor": "#F0F2F0",
+      "lang": "en"
     },
     "plugins": [
       "expo-router",

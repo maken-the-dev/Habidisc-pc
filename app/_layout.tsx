@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { FinishSplashContext, SplashCompleteContext } from '../contexts/SplashCompleteContext';
 import { ThemeProvider, useAppTheme } from '../contexts/ThemeContext';
+import { SeoHead } from '../components/SeoHead';
 import { ThemeBackdrop } from '../components/ThemeBackdrop';
 
 SplashScreen.preventAutoHideAsync();
@@ -36,6 +37,7 @@ function ThemedRoot() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+      <SeoHead />
       <ThemeBackdrop />
       <Stack
         screenOptions={{
