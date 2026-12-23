@@ -3,9 +3,9 @@ const path = require('path');
 
 const distIndex = path.join(__dirname, '..', 'dist', 'index.html');
 const SITE_URL = 'https://habidisc.tool.maken.dev';
-const TITLE = 'Habidisc — Daily habit tracker for PC and Android';
+const TITLE = 'Habidisc for PC | Daily habit tracker for computer and Android';
 const DESCRIPTION =
-  'Habidisc is a daily habit tracker for PC and Android. Open it in the browser, link a computer from the phone, and keep habits, routines, and to-dos in sync.';
+  'Habidisc for PC is the web habit tracker at habidisc.tool.maken.dev. Open it in the browser, link a computer from the phone, and keep habits, routines, and to-dos in sync with Android.';
 const OG_IMAGE = 'https://www.maken.dev/downloads/habidisc/screenshot.jpg';
 const LOGO = `${SITE_URL}/app-icon.png`;
 
@@ -28,7 +28,7 @@ const jsonLd = JSON.stringify({
   publisher: { '@type': 'Organization', name: 'Maken.Dev', url: 'https://www.maken.dev' },
 });
 
-const seoFallback = `<main><h1>Habidisc</h1><p>${DESCRIPTION}</p><p>Use Habidisc on this computer. Open Habidisc on your phone, go to Settings, tap Link a computer, and scan the QR code.</p><p><a href="${SITE_URL}">Open Habidisc</a> · <a href="https://www.maken.dev/projects/habidisc">Habidisc on Maken.Dev</a> · <a href="https://play.google.com/store/apps/details?id=com.maken.dev.forge">Habidisc on Google Play</a></p></main>`;
+const seoFallback = `<main><h1>Habidisc for PC</h1><p>${DESCRIPTION}</p><p><a href="https://www.maken.dev/projects/habidisc/terms">Terms of Service</a> · <a href="https://www.maken.dev/projects/habidisc/privacy">Privacy Policy</a></p></main>`;
 
 const headTags = [
   `<title>${TITLE}</title>`,

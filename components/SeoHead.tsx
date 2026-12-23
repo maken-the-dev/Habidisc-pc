@@ -1,9 +1,9 @@
 import Head from 'expo-router/head';
 
 const SITE_URL = 'https://habidisc.tool.maken.dev';
-const TITLE = 'Habidisc — Daily habit tracker for PC and Android';
+const TITLE = 'Habidisc for PC | Daily habit tracker for computer and Android';
 const DESCRIPTION =
-  'Habidisc is a daily habit tracker for PC and Android. Open it in the browser, link a computer from the phone, and keep habits, routines, and to-dos in sync.';
+  'Habidisc for PC is the web habit tracker at habidisc.tool.maken.dev. Open it in the browser, link a computer from the phone, and keep habits, routines, and to-dos in sync with Android.';
 const OG_IMAGE = 'https://www.maken.dev/downloads/habidisc/screenshot.jpg';
 
 export function SeoHead() {
