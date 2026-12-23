@@ -210,6 +210,15 @@ export default function App() {
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const onLanding = showPairLanding || showPairSettings;
+    document.body.classList.toggle('habidisc-app', pairGateReady && !onLanding);
+    return () => {
+      document.body.classList.remove('habidisc-app');
+    };
+  }, [pairGateReady, showPairLanding, showPairSettings]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const html = document.documentElement;
     const body = document.body;
     const prev = {

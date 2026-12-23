@@ -30,6 +30,12 @@ const jsonLd = JSON.stringify({
 
 const seoFallback = `<main><h1>Habidisc for PC</h1><p>${DESCRIPTION}</p><p><a href="https://www.maken.dev/projects/habidisc/terms">Terms of Service</a> · <a href="https://www.maken.dev/projects/habidisc/privacy">Privacy Policy</a></p></main>`;
 
+const badgeHtml = `<footer id="habidisc-badge"><a href="https://powerfulwebsites.io/site/habidisc.tool.maken.dev" target="_blank" rel="noopener">
+  <img src="https://powerfulwebsites.io/badge/featured-dark.svg" alt="Featured on Powerful Websites" width="240" height="56" />
+</a></footer>`;
+
+const badgeCss = `<style id="habidisc-badge-style">html,body{height:100%;}body{display:flex;flex-direction:column;margin:0;overflow:hidden;background:#F7F4EA;}#root{display:flex;flex:1 1 auto;min-height:0;height:auto!important;}#habidisc-badge{flex:0 0 auto;display:flex;justify-content:center;align-items:center;padding:14px 16px 18px;background:#F7F4EA;}#habidisc-badge a{display:inline-flex;line-height:0;}#habidisc-badge img{display:block;width:240px;height:56px;max-width:calc(100vw - 32px);}body.habidisc-app #habidisc-badge{display:none;}</style>`;
+
 const headTags = [
   `<title>${TITLE}</title>`,
   `<meta name="description" content="${DESCRIPTION}" />`,
@@ -59,13 +65,16 @@ let html = fs.readFileSync(distIndex, 'utf8');
 html = html.replace(/<title>[\s\S]*?<\/title>/, '');
 html = html.replace(/<meta name="description"[^>]*>\s*/g, '');
 html = html.replace(/<meta name="theme-color"[^>]*>\s*/g, '');
-html = html.replace('</head>', `    ${headTags}\n  </head>`);
+html = html.replace('</head>', `    ${headTags}\n    ${badgeCss}\n  </head>`);
 html = html.replace(
   /<noscript>[\s\S]*?<\/noscript>/,
   `<noscript>${seoFallback}</noscript>`,
 );
 if (!html.includes('id="habidisc-seo"')) {
   html = html.replace('<div id="root">', `<div id="habidisc-seo">${seoFallback}</div>\n    <div id="root">`);
+}
+if (!html.includes('id="habidisc-badge"')) {
+  html = html.replace('</body>', `    ${badgeHtml}\n  </body>`);
 }
 
 fs.writeFileSync(distIndex, html);

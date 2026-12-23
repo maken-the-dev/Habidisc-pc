@@ -66,6 +66,10 @@ const seoFallback = `
 </main>
 `;
 
+const badgeHtml = `<a href="https://powerfulwebsites.io/site/habidisc.tool.maken.dev" target="_blank" rel="noopener">
+  <img src="https://powerfulwebsites.io/badge/featured-dark.svg" alt="Featured on Powerful Websites" width="240" height="56" />
+</a>`;
+
 export default function Root({ children }: PropsWithChildren) {
   return (
     <html lang="en">
@@ -98,7 +102,7 @@ export default function Root({ children }: PropsWithChildren) {
         <style
           dangerouslySetInnerHTML={{
             __html:
-              'html,body,#root{height:100%;overflow:hidden;}#habidisc-seo{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}',
+              'html,body{height:100%;overflow:hidden;}body{display:flex;flex-direction:column;margin:0;background:#F7F4EA;}#root{display:flex;flex:1 1 auto;min-height:0;height:auto;}#habidisc-seo{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}#habidisc-badge{flex:0 0 auto;display:flex;justify-content:center;align-items:center;padding:14px 16px 18px;background:#F7F4EA;}#habidisc-badge a{display:inline-flex;line-height:0;}#habidisc-badge img{display:block;width:240px;height:56px;max-width:calc(100vw - 32px);}body.habidisc-app #habidisc-badge{display:none;}',
           }}
         />
         <script dangerouslySetInnerHTML={{ __html: nativeAuthBounce }} />
@@ -107,6 +111,7 @@ export default function Root({ children }: PropsWithChildren) {
         <div id="habidisc-seo" dangerouslySetInnerHTML={{ __html: seoFallback }} />
         <noscript dangerouslySetInnerHTML={{ __html: seoFallback }} />
         {children}
+        <footer id="habidisc-badge" dangerouslySetInnerHTML={{ __html: badgeHtml }} />
       </body>
     </html>
   );
