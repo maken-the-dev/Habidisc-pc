@@ -151,7 +151,7 @@ export function ListTimeline({
           <React.Fragment key={habit.id}>
             {prev && !joinedAbove && !overlapsAbove && freeGap(`gap-${habit.id}`, nowInGap, prevEnd, start)}
             <View style={[selected ? styles.selectedHabit : undefined, editId === habit.id && styles.heldItem]}>
-            <View style={styles.itemWrap}>
+            <View style={[styles.itemWrap, !joinedBelow && !(index === timed.length - 1 && anytime.length === 0) && styles.itemGap]}>
               {nowInCard && (
                 <View ref={nowAnchorRef} collapsable={false} pointerEvents="none" style={[styles.nowOnCard, { top: nowCardTop - 11 }]}>
                   <View style={styles.nowFlag}>
@@ -224,7 +224,7 @@ export function ListTimeline({
             <View style={[styles.hourRule, { backgroundColor: theme.colors.border }]} />
           </View>
           {anytime.map((habit, index) => (
-            <View key={habit.id} style={[styles.itemWrap, editId === habit.id && styles.heldItem]}>
+            <View key={habit.id} style={[styles.itemWrap, index !== anytime.length - 1 && styles.itemGap, editId === habit.id && styles.heldItem]}>
               <ExpandableHabitItem
                 habit={habit}
                 activeDate={activeDate}
@@ -394,6 +394,9 @@ const styles = StyleSheet.create({
     position: 'relative',
     zIndex: 2,
     overflow: 'visible',
+  },
+  itemGap: {
+    marginBottom: 8,
   },
   heldItem: {
     zIndex: 50,

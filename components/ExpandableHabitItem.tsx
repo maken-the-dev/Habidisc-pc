@@ -346,7 +346,6 @@ export function ExpandableHabitItem({
     opacity: 1 - leaving.value,
     transform: [{ translateX: -leaving.value * 140 }],
     height: leaving.value > 0 && rowHeight.value > 0 ? Math.max(0, rowHeight.value * (1 - leaving.value)) : undefined,
-    marginBottom: leaving.value > 0 ? (isLast || joinedBelow ? 0 : 8) * (1 - leaving.value) : undefined,
   }));
 
   return (
@@ -671,7 +670,7 @@ export function ExpandableHabitItem({
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 8,
+    marginBottom: 0,
     marginHorizontal: 0,
     marginTop: 0,
     backgroundColor: 'transparent',
