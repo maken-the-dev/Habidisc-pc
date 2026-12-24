@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import * as Haptics from 'expo-haptics';
 import React, {
   createContext,
@@ -47,6 +46,7 @@ import { Habit } from '../types/habit';
 import { RoutineEvent, RoutineWeekday } from '../types/routine';
 import { SIDE_NAV_WIDTH } from './BottomNavBar';
 import { HabitHoldMenu } from './HabitHoldMenu';
+import { RoutineDateCalendar } from './RoutineDateCalendar';
 import {
   DAY_MINUTES,
   HourBand,
@@ -251,6 +251,10 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
   } | null>(null);
   const [frozenBands, setFrozenBands] = useState<HourBand[] | null>(null);
   const [selectedDate, setSelectedDate] = useState(() => startOfDay(new Date()));
+  const [focusedDate, setFocusedDate] = useState<Date | null>(null);
+  const focusedDateRef = useRef<Date | null>(null);
+  focusedDateRef.current = focusedDate;
+  const gridCardRef = useRef<View>(null);
   const detailTapRef = useRef(false);
 
   const verticalRef = useRef<ScrollView>(null);
@@ -285,23 +289,49 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
     0,
     visibleDays.findIndex(date => isSameLocalDay(date, selectedDate))
   );
+  const focusedIndex = focusedDate
+    ? visibleDays.findIndex(date => isSameLocalDay(date, focusedDate as Date))
+    : -1;
+  const columnFocused = focusedIndex >= 0;
   const weekColMin = compact ? 118 : 132;
   const columnWidths = useMemo(() => {
     const width = Math.max(daysAreaWidth, 1);
     const count = Math.max(1, visibleDays.length);
     const fitted = width / count;
-    if (fitted >= weekColMin) {
-      const base = Math.floor(fitted);
-      const remainder = width - base * count;
-      return visibleDays.map((_, index) => base + (index === count - 1 ? remainder : 0));
+    if (!columnFocused) {
+      if (count === 1) return [Math.max(weekColMin, Math.floor(width))];
+      if (fitted >= weekColMin) {
+        const base = Math.floor(fitted);
+        const remainder = width - base * count;
+        return visibleDays.map((_, index) => base + (index === count - 1 ? remainder : 0));
+      }
+      return visibleDays.map(() => weekColMin);
     }
-    return visibleDays.map(() => weekColMin);
-  }, [visibleDays, daysAreaWidth, weekColMin]);
+    const activeIndex = Math.max(0, Math.min(count - 1, focusedIndex));
+    if (count === 1) return [Math.max(weekColMin, Math.floor(width))];
+    if (fitted >= weekColMin) {
+      const activeWidth = Math.round(fitted * 1.24);
+      const leftover = Math.max(count - 1, width - activeWidth);
+      const otherBase = Math.floor(leftover / (count - 1));
+      let remainder = leftover - otherBase * (count - 1);
+      return visibleDays.map((_, index) => {
+        if (index === activeIndex) return activeWidth;
+        const extra = remainder > 0 ? 1 : 0;
+        if (remainder > 0) remainder -= 1;
+        return otherBase + extra;
+      });
+    }
+    const activeWidth = Math.round(weekColMin * 1.22);
+    const passiveWidth = Math.max(weekColMin - 6, Math.round(weekColMin * 0.96));
+    return visibleDays.map((_, index) => (index === activeIndex ? activeWidth : passiveWidth));
+  }, [visibleDays, daysAreaWidth, weekColMin, columnFocused, focusedIndex]);
   const daysContentWidth = columnWidths.reduce((sum, width) => sum + width, 0);
   const canScrollDays = daysContentWidth > daysAreaWidth + 1;
-  const restColumnWidth = columnWidths[0] ?? weekColMin;
+  const restColumnWidth = columnWidths[columnFocused ? focusedIndex : selectedIndex] ?? weekColMin;
   const restWidthRef = useRef(restColumnWidth);
   restWidthRef.current = restColumnWidth;
+  const columnWidthsRef = useRef(columnWidths);
+  columnWidthsRef.current = columnWidths;
   const weekEvents = useMemo(() => eventsForWeek(events, activeWeekStart), [events, activeWeekStart]);
   const isSelectedToday = isSameLocalDay(selectedDate, today);
   const isCurrentWeek = isSameLocalDay(activeWeekStart, startOfWeekMonday(today));
@@ -348,6 +378,16 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
     setWeekStart(startOfWeekMonday(next));
   }, []);
 
+  const focusDayColumn = useCallback((date: Date) => {
+    const next = startOfDay(date);
+    jumpToDate(next);
+    setFocusedDate(next);
+  }, [jumpToDate]);
+
+  const clearColumnFocus = useCallback(() => {
+    setFocusedDate(null);
+  }, []);
+
   const syncHorizontal = useCallback((x: number, source: 'header' | 'body') => {
     if (hSyncRef.current) return;
     hSyncRef.current = true;
@@ -367,11 +407,32 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
       reset(0, false);
       return;
     }
-    const offset = columnWidths.slice(0, selectedIndex).reduce((sum, width) => sum + width, 0);
+    const scrollIndex = columnFocused ? focusedIndex : selectedIndex;
+    const offset = columnWidths.slice(0, scrollIndex).reduce((sum, width) => sum + width, 0);
     const maxX = Math.max(0, daysContentWidth - daysAreaWidth);
     const target = Math.min(maxX, Math.max(0, offset - 12));
     requestAnimationFrame(() => reset(target, false));
-  }, [selectedIndex, daysContentWidth, daysAreaWidth, canScrollDays]);
+  }, [columnFocused, focusedIndex, selectedIndex, daysContentWidth, daysAreaWidth, canScrollDays, columnWidths]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!focusedDateRef.current) return;
+      const card = gridCardRef.current as unknown as HTMLElement | null;
+      const target = event.target as Node | null;
+      if (!card || !target || card.contains(target)) return;
+      const rect = card.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const probe = document.elementFromPoint(
+        rect.left + rect.width / 2,
+        rect.top + Math.min(28, rect.height / 2)
+      );
+      if (probe && probe !== card && !card.contains(probe)) return;
+      clearColumnFocus();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [clearColumnFocus]);
 
   const didScrollToNow = useRef(false);
   useEffect(() => {
@@ -407,7 +468,7 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
       id: event.id,
       habitId: event.habitId,
       weekday: event.weekday,
-      restWidth: restWidthRef.current,
+      restWidth: columnWidthsRef.current[event.weekday] ?? restWidthRef.current,
       startMin: event.startMinutes,
       endMin: event.endMinutes,
       edge: 'move',
@@ -527,11 +588,19 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
       ]}
     >
       {!landscape && (
-      <View style={styles.header}>
+      <View
+        style={styles.header}
+        onTouchStart={() => {
+          if (focusedDateRef.current) clearColumnFocus();
+        }}
+      >
         <View style={styles.headerTop}>
           <View style={styles.titleRow}>
             <TouchableOpacity
-              onPress={() => jumpToDate(addDays(selectedDate, -7))}
+              onPress={() => {
+                clearColumnFocus();
+                jumpToDate(addDays(selectedDate, -7));
+              }}
               hitSlop={10}
               style={styles.navHit}
             >
@@ -549,7 +618,10 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
               </Text>
             </View>
             <TouchableOpacity
-              onPress={() => jumpToDate(addDays(selectedDate, 7))}
+              onPress={() => {
+                clearColumnFocus();
+                jumpToDate(addDays(selectedDate, 7));
+              }}
               hitSlop={10}
               style={styles.navHit}
             >
@@ -558,7 +630,10 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
           </View>
           {!isSelectedToday && (
             <TouchableOpacity
-              onPress={() => jumpToDate(today)}
+              onPress={() => {
+                clearColumnFocus();
+                jumpToDate(today);
+              }}
               style={[styles.todayPill, { backgroundColor: theme.colors.primarySoft }]}
             >
               <Text style={[styles.todayPillText, { color: theme.colors.primary }]}>Today</Text>
@@ -569,20 +644,28 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
               name="calendar-outline"
               color={theme.colors.text}
               bg={theme.colors.surface}
-              onPress={() => setShowDatePicker(true)}
+              onPress={() => {
+                clearColumnFocus();
+                setShowDatePicker(true);
+              }}
             />
-            <HeaderIcon
-              name="phone-landscape-outline"
-              color={theme.colors.text}
-              bg={theme.colors.surface}
-              onPress={() => onToggleLandscape?.()}
-            />
+            {Platform.OS !== 'web' && (
+              <HeaderIcon
+                name="phone-landscape-outline"
+                color={theme.colors.text}
+                bg={theme.colors.surface}
+                onPress={() => onToggleLandscape?.()}
+              />
+            )}
           </View>
         </View>
       </View>
       )}
 
-      <View style={[styles.gridCard, { backgroundColor: theme.colors.surface }]}>
+      <View
+        ref={gridCardRef}
+        style={[styles.gridCard, { backgroundColor: theme.colors.surface }]}
+      >
         <View style={[styles.dayHeaderRow, { borderBottomColor: theme.colors.border }]}>
           <View style={[styles.timeGutter, { width: timeColWidth }]} />
           <View
@@ -604,7 +687,7 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
               scrollEventThrottle={16}
               bounces={canScrollDays}
               decelerationRate="fast"
-              snapToInterval={canScrollDays ? weekColMin : undefined}
+              snapToInterval={!columnFocused && canScrollDays ? weekColMin : undefined}
               disableIntervalMomentum={canScrollDays}
               onScroll={event => syncHorizontal(event.nativeEvent.contentOffset.x, 'header')}
             >
@@ -613,12 +696,17 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
                   const weekday = toRoutineWeekday(date);
                   const isToday = isSameLocalDay(date, today);
                   const isActive = isSameLocalDay(date, selectedDate);
+                  const isFocused = !!focusedDate && isSameLocalDay(date, focusedDate);
                   const colWidth = columnWidths[index] ?? weekColMin;
                   return (
                     <Pressable
                       key={getDateString(date)}
-                      onPress={() => jumpToDate(date)}
-                      style={[styles.dayHeaderCell, styles.dayHeaderCellFixed, { width: colWidth }]}
+                      onPress={() => focusDayColumn(date)}
+                      style={[
+                        styles.dayHeaderCell,
+                        styles.dayHeaderCellFixed,
+                        { width: colWidth, opacity: columnFocused && !isFocused ? 0.55 : 1 },
+                      ]}
                     >
                       <Text
                         numberOfLines={1}
@@ -739,7 +827,7 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
               scrollEventThrottle={16}
               bounces={canScrollDays}
               decelerationRate="fast"
-              snapToInterval={canScrollDays ? weekColMin : undefined}
+              snapToInterval={!columnFocused && canScrollDays ? weekColMin : undefined}
               disableIntervalMomentum={canScrollDays}
               onScroll={event => syncHorizontal(event.nativeEvent.contentOffset.x, 'body')}
             >
@@ -755,6 +843,7 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
               {visibleDays.map((date, index) => {
                 const weekday = toRoutineWeekday(date);
                 const isActive = index === selectedIndex;
+                const isFocused = columnFocused && index === focusedIndex;
                 const colWidth = columnWidths[index] ?? 0;
                 const dayEvents = [...eventsForDay(weekEvents, weekday)].sort(
                   (a, b) => a.startMinutes - b.startMinutes
@@ -772,7 +861,12 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
                       {
                         width: colWidth,
                         height: gridHeight,
-                        backgroundColor: isActive ? `${theme.colors.primary}0A` : 'transparent',
+                        opacity: columnFocused && !isFocused ? 0.52 : 1,
+                        backgroundColor: isFocused
+                          ? `${theme.colors.primary}12`
+                          : isActive && !columnFocused
+                            ? `${theme.colors.primary}0A`
+                            : 'transparent',
                         borderRightColor: theme.colors.border,
                         borderRightWidth: StyleSheet.hairlineWidth,
                       },
@@ -1004,21 +1098,18 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
         </ScrollView>
       </View>
 
-      {showDatePicker && (
-        <DateTimePicker
-          value={weekStart}
-          mode="date"
-          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-          onChange={(_, date) => {
-            setShowDatePicker(Platform.OS === 'ios');
-            if (date) {
-              const next = startOfDay(date);
-              setSelectedDate(next);
-              setWeekStart(startOfWeekMonday(next));
-            }
-          }}
-        />
-      )}
+      <RoutineDateCalendar
+        visible={showDatePicker}
+        selectedDate={selectedDate}
+        onClose={() => setShowDatePicker(false)}
+        onSelect={(date) => {
+          const next = startOfDay(date);
+          setSelectedDate(next);
+          setWeekStart(startOfWeekMonday(next));
+          setFocusedDate(null);
+          setShowDatePicker(false);
+        }}
+      />
 
       <HabitHoldMenu
         habit={heldHabit}
