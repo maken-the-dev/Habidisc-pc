@@ -37,7 +37,7 @@ import { useDeviceLayout } from '../hooks/useDeviceLayout';
 import { Habit } from '../types/habit';
 import { AudioService } from '../utils/audioService';
 import { DeleteHabitChoice } from '../components/DeleteHabitDialog';
-import { formatListDayLabel, filterHabitsForDay, getDayOfWeek, getTodayString, getDateString, isHabitCompleted, isTodo, minutesToTimeString, normalizeHabit, removeHabitFromScheduleDays, startOfDay, findFreeHour, getHabitScheduleDays, touchHabit, withHabitCompletion } from '../utils/habitHelpers';
+import { formatListDayLabel, filterHabitsForDay, getDayOfWeek, getTodayString, getDateString, isHabitCompleted, isTodo, minutesToTimeString, normalizeHabit, parseLocalDateString, removeHabitFromScheduleDays, startOfDay, findFreeHour, getHabitScheduleDays, touchHabit, withHabitCompletion } from '../utils/habitHelpers';
 import { softenHabitColor } from '../utils/habitColor';
 import { applyHomeWidgetToggles, consumeHomeWidgetToggles, publishHomeWidgets } from '../utils/homeWidgets';
 import { consumeWidgetAction, subscribeWidgetAction, WidgetAction } from '../utils/widgetLink';
@@ -1803,6 +1803,11 @@ export default function App() {
             setShowAddDialog(true);
           }}
           onToggleComplete={toggleHabitCompletion}
+          onViewDetails={(habitId, dateStr) => {
+            if (!isPro) showHabitDetailAd();
+            setHabitViewDate(parseLocalDateString(dateStr));
+            setSelectedHabit(habitId);
+          }}
         />
       ) : bottomNavPage === 3 && Platform.OS === 'web' ? (
       <View

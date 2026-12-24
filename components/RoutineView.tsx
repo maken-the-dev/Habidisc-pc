@@ -186,6 +186,7 @@ interface RoutineViewProps {
   onEditHabit: (habitId: string) => void;
   onCreateInGap?: (startMinutes: number, endMinutes: number, jsDay: number) => void;
   onToggleComplete?: (habitId: string, dateStr: string) => void;
+  onViewDetails?: (habitId: string, dateStr: string) => void;
 }
 
 function blocksFromHabits(habits: Habit[]): HabitBlock[] {
@@ -230,6 +231,7 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
   onEditHabit,
   onCreateInGap,
   onToggleComplete,
+  onViewDetails,
 }, _ref) {
   const { theme } = useAppTheme();
   const { width: windowWidth, timeColWidth, compact, desktop } = useDeviceLayout();
@@ -249,6 +251,7 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
   } | null>(null);
   const [frozenBands, setFrozenBands] = useState<HourBand[] | null>(null);
   const [selectedDate, setSelectedDate] = useState(() => startOfDay(new Date()));
+  const detailTapRef = useRef(false);
 
   const verticalRef = useRef<ScrollView>(null);
   const headerHRef = useRef<ScrollView>(null);
@@ -826,6 +829,10 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
                           eventId={event.id}
                           label={`${event.title} ${WEEKDAY_LABELS[weekday]}`}
                           onPress={(x, y) => {
+                            if (detailTapRef.current) {
+                              detailTapRef.current = false;
+                              return;
+                            }
                             const mark = height < 36 ? 24 : 28;
                             if (x >= width - 2 - mark && y <= mark) {
                               onToggleComplete?.(block.habitId, getDateString(date));
@@ -882,15 +889,44 @@ export const RoutineView = forwardRef<unknown, RoutineViewProps>(function Routin
                           <View style={styles.eventBody}>
                             <View style={[styles.eventHead, styles.eventHeadMark]}>
                               {desktop && <NotionDragHandle color={ink} dragging={isDragging} />}
-                              <View style={[styles.iconBadge, Platform.OS === 'web' && styles.iconBadgeWeb, { backgroundColor: done ? '#ffffff' : event.color, borderColor: done ? event.color : theme.colors.surface }]}>
-                                <Ionicons name={iconName} size={Platform.OS === 'web' ? 14 : 11} color={done ? event.color : '#ffffff'} />
-                              </View>
-                              <Text
-                                style={[styles.eventTitle, Platform.OS === 'web' && styles.eventTitleWeb, { color: ink }]}
-                                numberOfLines={height < 40 ? 1 : 2}
+                              <Pressable
+                                onPressIn={() => {
+                                  detailTapRef.current = true;
+                                }}
+                                onPress={() => {
+                                  detailTapRef.current = true;
+                                  setSelectedId(null);
+                                  onViewDetails?.(block.habitId, getDateString(date));
+                                }}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${event.title} icon`}
+                                hitSlop={4}
+                                style={Platform.OS === 'web' ? ({ cursor: 'pointer' } as ViewStyle) : null}
                               >
-                                {event.title}
-                              </Text>
+                                <View style={[styles.iconBadge, Platform.OS === 'web' && styles.iconBadgeWeb, { backgroundColor: done ? '#ffffff' : event.color, borderColor: done ? event.color : theme.colors.surface }]}>
+                                  <Ionicons name={iconName} size={Platform.OS === 'web' ? 14 : 11} color={done ? event.color : '#ffffff'} />
+                                </View>
+                              </Pressable>
+                              <Pressable
+                                onPressIn={() => {
+                                  detailTapRef.current = true;
+                                }}
+                                onPress={() => {
+                                  detailTapRef.current = true;
+                                  setSelectedId(null);
+                                  onViewDetails?.(block.habitId, getDateString(date));
+                                }}
+                                accessibilityRole="button"
+                                accessibilityLabel={event.title}
+                                style={[styles.eventTitleHit, Platform.OS === 'web' ? ({ cursor: 'pointer' } as ViewStyle) : null]}
+                              >
+                                <Text
+                                  style={[styles.eventTitle, Platform.OS === 'web' && styles.eventTitleWeb, { color: ink }]}
+                                  numberOfLines={height < 40 ? 1 : 2}
+                                >
+                                  {event.title}
+                                </Text>
+                              </Pressable>
                             </View>
                             {hasLocation && height >= 36 && (
                               <View style={styles.metaRow}>
@@ -1592,6 +1628,10 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 8,
     fontWeight: '800',
+  },
+  eventTitleHit: {
+    flex: 1,
+    minWidth: 0,
   },
   eventTitle: {
     flex: 1,
